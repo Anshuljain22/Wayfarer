@@ -110,3 +110,25 @@ create policy "Public token read access"
 create policy "Owners manage share links"
   on public.share_links for all
   using (auth.uid() = owner_id);
+
+-- 5. Storage Bucket for Photos
+insert into storage.buckets (id, name, public)
+values ('photos', 'photos', true)
+on conflict (id) do update set public = true;
+
+-- Storage policies: Anyone can view photos; logged in users can upload/delete their own
+create policy "Public photos access"
+  on storage.objects for select
+  using (bucket_id = 'photos');
+
+create policy "Users can upload own photos"
+  on storage.objects for insert
+  with check (bucket_id = 'photos' and auth.uid()::text = (storage.foldername(name))[1]);
+
+create policy "Users can update own photos"
+  on storage.objects for update
+  using (bucket_id = 'photos' and auth.uid()::text = (storage.foldername(name))[1]);
+
+create policy "Users can delete own photos"
+  on storage.objects for delete
+  using (bucket_id = 'photos' and auth.uid()::text = (storage.foldername(name))[1]);

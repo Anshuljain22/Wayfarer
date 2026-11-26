@@ -8,6 +8,7 @@ import Journey from "./components/Journey";
 import CoreMemoriesStrip from "./components/CoreMemoriesStrip";
 import Footer from "./components/Footer";
 import MemoryOfTheDay from "./components/MemoryOfTheDay";
+import AuthDialog from "./components/AuthDialog";
 import { Brand, StatsOverlay, PlaybackCaption, Hints, Lightbox } from "./components/Overlays";
 import { useStore, stopPlay } from "./store";
 import { ChevronDown } from "lucide-react";
@@ -75,6 +76,7 @@ export default function App() {
 
       if (e.key === "Escape") {
         const s = useStore.getState();
+        if (s.authModal) return s.setAuthModal(false);
         if (s.lightbox) return useStore.setState({ lightbox: null });
         if (s.poster) return useStore.setState({ poster: false });
         if (s.playing) return stopPlay();
@@ -128,6 +130,7 @@ export default function App() {
       <Hints />
       <Lightbox />
       <PosterDialog />
+      <AuthDialog />
     </div>
   );
 }

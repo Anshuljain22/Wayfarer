@@ -9,15 +9,27 @@ import { usePhotoUrl } from "../photos";
 
 // ------------------------------------------------------------ brand
 export function Brand() {
+  const user = useStore((s) => s.user);
   return (
     <motion.div
       initial={{ opacity: 0, y: -10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: 0.3, duration: 0.8 }}
-      className="fixed top-4 left-4 sm:top-6 sm:left-7 z-20 pointer-events-none"
+      className="fixed top-4 left-4 sm:top-6 sm:left-7 z-20 pointer-events-none flex items-center gap-3 sm:gap-4"
     >
-      <div className="font-display italic text-[22px] sm:text-[26px] leading-none tracking-tight text-white">Wayfarer</div>
-      <div className="mt-1 text-[10px] tracking-[0.28em] uppercase text-white/40">a travel journal globe</div>
+      <div>
+        <div className="font-display italic text-[22px] sm:text-[26px] leading-none tracking-tight text-white">Wayfarer</div>
+        <div className="mt-1 text-[10px] tracking-[0.28em] uppercase text-white/40">a travel journal globe</div>
+      </div>
+      <button
+        type="button"
+        onClick={() => useStore.getState().setAuthModal(true)}
+        className="pointer-events-auto px-3 py-1.5 rounded-full glass hover:bg-white/15 text-[11px] font-medium text-white/80 hover:text-white transition-all flex items-center gap-1.5 shadow-md active:scale-95 border border-white/10"
+        title="Connect cloud sync or login"
+      >
+        <span className={`w-2 h-2 rounded-full ${user ? "bg-emerald-400 shadow-[0_0_8px_#34d399]" : "bg-[#ffb25b]"}`} />
+        <span>{user ? user.email.split("@")[0] : "Cloud Sync"}</span>
+      </button>
     </motion.div>
   );
 }
