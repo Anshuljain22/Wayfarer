@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
+import { Compass, Plus } from "lucide-react";
 import { useStore } from "../store";
 import { sortMemories } from "../derive";
 import JourneyChapter from "./JourneyChapter";
@@ -83,7 +84,28 @@ export default function Journey() {
     }
   }, [selectedId]);
 
-  if (!sorted.length) return null;
+  if (!sorted.length) {
+    return (
+      <section id="journey-feed" className="relative z-10 max-w-2xl mx-auto px-4 sm:px-8 py-14">
+        <div className="glass-panel p-8 sm:p-10 rounded-3xl border border-white/15 text-center max-w-md mx-auto shadow-2xl backdrop-blur-xl">
+          <div className="w-14 h-14 rounded-2xl bg-[#ffb25b]/15 text-[#ffb25b] grid place-items-center mx-auto mb-4 border border-[#ffb25b]/30 shadow-[0_0_20px_rgba(255,178,91,0.25)]">
+            <Compass size={28} />
+          </div>
+          <h3 className="font-display italic text-2xl sm:text-3xl text-white">Your voyage begins here</h3>
+          <p className="mt-2 text-xs sm:text-sm text-white/60 leading-relaxed max-w-xs mx-auto">
+            Spin the globe freely with your mouse, tap anywhere on Earth, or click below to mark your first city.
+          </p>
+          <button
+            type="button"
+            onClick={() => useStore.getState().setPickMode(true)}
+            className="mt-6 inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-gradient-to-r from-[#ffd08a] to-[#ffb25b] text-black font-semibold text-xs transition-all shadow-lg active:scale-95 hover:brightness-105"
+          >
+            <Plus size={15} /> Drop first pin on Earth
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section id="journey-feed" className="relative z-10 max-w-2xl mx-auto px-4 sm:px-8 py-12">

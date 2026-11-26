@@ -105,8 +105,8 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined;
 export const useStore = create<State>()(
   persist(
     (set, get) => ({
-      memories: SAMPLE_MEMORIES,
-      trips: SAMPLE_TRIPS,
+      memories: [],
+      trips: [],
       prefs: { daynight: true, scratch: false, stats: true, autorotate: true, clusterTrips: true },
 
       selectedId: null,
@@ -261,16 +261,17 @@ export const useStore = create<State>()(
       },
 
       initCloudSync: async () => {
+        // Purge any lingering sample data so user starts with a clean slate
+        const currentMems = get().memories;
+        if (currentMems.some((m) => m.id.startsWith("m-") || m.photos.some((p) => p.startsWith("sample:")))) {
+          set({ memories: [], trips: [] });
+        }
+
         if (!isSupabaseConfigured) return;
         try {
           const cloud = await fetchMemoriesFromCloud();
           if (cloud && cloud.memories.length > 0) {
             set({ memories: cloud.memories, trips: cloud.trips });
-          } else {
-            const { memories, trips } = get();
-            if (memories.length > 0) {
-              await syncLocalMemoriesToCloud(memories, trips);
-            }
           }
         } catch (err) {
           console.warn("Cloud sync init notice:", err);
@@ -331,7 +332,7 @@ export const useStore = create<State>()(
       },
     }),
     {
-      name: "wayfarer-journal-v1",
+      name: "wayfarer-journal-v2",
       partialize: (s) => ({ memories: s.memories, trips: s.trips, prefs: s.prefs, draft: s.draft }),
     },
   ),

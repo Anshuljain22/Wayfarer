@@ -250,7 +250,10 @@ export default function GlobeView() {
           return buildTripClusterPin(d.trip, d.count, () => {
             s.setExpandedTrip(d.trip.id);
             s.flyTo(d.lat, d.lng, 1.35, 1200);
-            s.showToast(`Expanded “${d.trip.name}” · ${d.count} stops ✈️`);
+            if (d.trip.memoryIds.length > 0) {
+              s.select(d.trip.memoryIds[0]);
+            }
+            s.showToast(`Opened “${d.trip.name}” · ${d.count} stops ✈️`);
           });
         }
         const list = sortMemories(s.memories);
@@ -459,5 +462,5 @@ export default function GlobeView() {
     g.htmlElementsData(data);
   }, [memories, trips, selectedId, editingId, draft, cutoff, playIndex, playing, expandedTripId, prefs.clusterTrips]);
 
-  return <div ref={hostRef} className="fixed inset-0 z-0 globe-host" />;
+  return <div ref={hostRef} className="fixed inset-0 z-0 globe-host pointer-events-auto cursor-grab active:cursor-grabbing" />;
 }

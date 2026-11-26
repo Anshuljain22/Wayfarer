@@ -39,29 +39,44 @@ function Stars() {
 }
 
 function Hero() {
+  const memories = useStore((s) => s.memories);
   const scrollDown = () => {
     const el = document.getElementById("journey-feed");
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
+  const hasMemories = memories.length > 0;
+
   return (
     <section className="relative min-h-[92vh] sm:min-h-screen flex flex-col justify-end items-center pb-28 sm:pb-32 px-4 pointer-events-none">
       <div className="text-center max-w-xl mx-auto pointer-events-auto">
         <h1 className="font-display italic text-4xl sm:text-6xl text-white tracking-tight drop-shadow-2xl">
-          Journeys Around Earth
+          {hasMemories ? "Journeys Around Earth" : "Your Travel Journal"}
         </h1>
         <p className="mt-3 text-sm sm:text-base text-white/70 max-w-md mx-auto leading-relaxed drop-shadow-md">
-          A travel journal that turns your adventures into a living story. Add memories, photos, and routes across a responsive 3D globe.
+          {hasMemories
+            ? "A travel journal that turns your adventures into a living story. Add memories, photos, and routes across a responsive 3D globe."
+            : "Spin the globe with your mouse, tap anywhere on Earth, or click below to mark your first city."}
         </p>
 
         <div className="mt-6 flex items-center justify-center gap-3">
-          <button
-            type="button"
-            onClick={scrollDown}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-full glass hover:bg-white/15 text-xs sm:text-sm text-white font-medium transition-all shadow-lg active:scale-95"
-          >
-            Explore the chapters <ChevronDown size={15} className="animate-bounce" />
-          </button>
+          {hasMemories ? (
+            <button
+              type="button"
+              onClick={scrollDown}
+              className="flex items-center gap-2 px-5 py-2.5 rounded-full glass hover:bg-white/15 text-xs sm:text-sm text-white font-medium transition-all shadow-lg active:scale-95"
+            >
+              Explore the chapters <ChevronDown size={15} className="animate-bounce" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => useStore.getState().setPickMode(true)}
+              className="flex items-center gap-2 px-6 py-3 rounded-full bg-gradient-to-r from-[#ffd08a] to-[#ffb25b] text-black font-semibold text-xs sm:text-sm transition-all shadow-[0_0_30px_rgba(255,178,91,0.5)] active:scale-95 hover:brightness-105"
+            >
+              Drop your first pin on Earth ✦
+            </button>
+          )}
         </div>
       </div>
     </section>
@@ -117,13 +132,15 @@ export default function App() {
       <Timeline />
 
       {/* Foreground Scrollable Narrative Feed */}
-      <main className="relative z-10">
+      <main className="relative z-10 pointer-events-none">
         <Hero />
-        <div className="lg:ml-[46vw] xl:ml-[48vw]">
+        <div className="lg:ml-[46vw] xl:ml-[48vw] pointer-events-auto">
           <Journey />
         </div>
-        <CoreMemoriesStrip />
-        <Footer />
+        <div className="pointer-events-auto">
+          <CoreMemoriesStrip />
+          <Footer />
+        </div>
       </main>
 
       {/* Floating HUD Elements */}

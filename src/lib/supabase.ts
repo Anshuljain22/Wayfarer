@@ -2,9 +2,9 @@ import { createClient } from "@supabase/supabase-js";
 import type { Memory, Trip } from "../types";
 import { getPhoto, putPhoto } from "../photos";
 
-const rawUrl = (import.meta.env.VITE_SUPABASE_URL || "").trim();
+const rawUrl = (import.meta.env.VITE_SUPABASE_URL || "https://qyamdaqryvfsarakooku.supabase.co").trim();
 export const supabaseUrl = rawUrl.replace(/\/rest\/v1\/?$/, "").replace(/\/$/, "");
-export const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || "").trim();
+export const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || "sb_publishable_7juyVu4-oo5sJvrhwWqbeQ_tD9HD1ps").trim();
 
 export const isSupabaseConfigured = Boolean(
   supabaseUrl &&

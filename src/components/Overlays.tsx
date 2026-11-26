@@ -58,7 +58,7 @@ export function StatsOverlay() {
   const memories = useStore((s) => s.memories);
   const trips = useStore((s) => s.trips);
   const show = useStore((s) => s.prefs.stats);
-  const hide = useStore((s) => !!s.selectedId || !!s.draft?.open || !!s.editingId || s.playing);
+  const hide = useStore((s) => !s.memories.length || !!s.selectedId || !!s.draft?.open || !!s.editingId || s.playing);
   const stats = useMemo(() => computeStats(memories, trips), [memories, trips]);
 
   return (
