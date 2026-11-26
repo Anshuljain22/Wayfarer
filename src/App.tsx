@@ -70,6 +70,9 @@ function Hero() {
 
 export default function App() {
   useEffect(() => {
+    // Seamless cloud hydration on initial load
+    useStore.getState().initCloudSync();
+
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const isInput = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);

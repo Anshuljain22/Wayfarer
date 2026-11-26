@@ -4,6 +4,7 @@ import type { Memory, Trip } from "./types";
 import { SAMPLE_MEMORIES, SAMPLE_TRIPS } from "./sample";
 import { sortMemories } from "./derive";
 import { blobToDataUrl, clearPhotos, dataUrlToBlob, forgetPhoto, getPhoto, putPhoto } from "./photos";
+import { saveMemoryToCloud, deleteMemoryFromCloud, fetchMemoriesFromCloud, syncLocalMemoriesToCloud, isSupabaseConfigured } from "./lib/supabase";
 
 export type TripChoice = { kind: "none" } | { kind: "existing"; id: string } | { kind: "new"; name: string };
 export interface Draft {
@@ -78,6 +79,7 @@ interface State {
   clearAll: () => void;
   importData: (json: string) => Promise<void>;
   exportData: () => Promise<void>;
+  initCloudSync: () => Promise<void>;
 }
 
 function insertInTrip(trip: Trip, m: Memory, others: Memory[]): Trip {
@@ -151,7 +153,9 @@ export const useStore = create<State>()(
           updatedAt: now,
         };
         const { memories, trips } = get();
-        set({ memories: [...memories, mem], trips: place(trips, mem, memories, choice) });
+        const nextTrips = place(trips, mem, memories, choice);
+        set({ memories: [...memories, mem], trips: nextTrips });
+        saveMemoryToCloud(mem, nextTrips);
         return mem.id;
       },
 
@@ -175,7 +179,9 @@ export const useStore = create<State>()(
         const keep = choice.kind === "existing" && !stripped.find((t) => t.id === choice.id)
           ? [...stripped, { ...(trips.find((t) => t.id === choice.id) as Trip), memoryIds: [] }]
           : stripped;
-        set({ memories: [...others, mem], trips: place(keep, mem, others, choice) });
+        const nextTrips = place(keep, mem, others, choice);
+        set({ memories: [...others, mem], trips: nextTrips });
+        saveMemoryToCloud(mem, nextTrips);
       },
 
       deleteMemory: (id) => {
@@ -206,6 +212,7 @@ export const useStore = create<State>()(
           editingId: null,
         });
 
+        deleteMemoryFromCloud(id);
         get().showToast(`Deleted “${mem.title}”`, () => get().undoDelete());
       },
 
@@ -221,6 +228,7 @@ export const useStore = create<State>()(
           trips: prevTrips,
           selectedId: memory.id,
         });
+        saveMemoryToCloud(memory, prevTrips);
         get().showToast(`Restored “${memory.title}”`);
       },
 
@@ -230,10 +238,29 @@ export const useStore = create<State>()(
         if (!m) return;
         const nextIsCore = !m.isCore;
         const now = new Date().toISOString();
+        const updatedMem = { ...m, isCore: nextIsCore, updatedAt: now };
         set({
-          memories: memories.map((x) => (x.id === id ? { ...x, isCore: nextIsCore, updatedAt: now } : x)),
+          memories: memories.map((x) => (x.id === id ? updatedMem : x)),
         });
+        saveMemoryToCloud(updatedMem);
         get().showToast(nextIsCore ? "Marked as core memory ⭐" : "Removed from core memories");
+      },
+
+      initCloudSync: async () => {
+        if (!isSupabaseConfigured) return;
+        try {
+          const cloud = await fetchMemoriesFromCloud();
+          if (cloud && cloud.memories.length > 0) {
+            set({ memories: cloud.memories, trips: cloud.trips });
+          } else {
+            const { memories, trips } = get();
+            if (memories.length > 0) {
+              await syncLocalMemoriesToCloud(memories, trips);
+            }
+          }
+        } catch (err) {
+          console.warn("Cloud sync init notice:", err);
+        }
       },
 
       showToast: (msg, undoAction) => {

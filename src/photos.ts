@@ -29,15 +29,23 @@ export const delPhoto = (id: string) => tx("readwrite", (s) => s.delete(id)).cat
 export const clearPhotos = () => tx("readwrite", (s) => s.clear()).catch(() => undefined);
 
 // ---------- URL resolving ----------
+const rawSupabaseUrl = (import.meta.env.VITE_SUPABASE_URL || "").trim().replace(/\/rest\/v1\/?$/, "").replace(/\/$/, "");
 const cache = new Map<string, Promise<string>>();
 
 export function photoUrl(id: string): Promise<string> {
   let p = cache.get(id);
   if (!p) {
     if (id.startsWith("sample:")) p = Promise.resolve(postcard(id));
-    else if (id.startsWith("data:")) p = Promise.resolve(id);
+    else if (id.startsWith("data:") || id.startsWith("http://") || id.startsWith("https://")) p = Promise.resolve(id);
     else
-      p = getPhoto(id).then((b) => (b ? URL.createObjectURL(b) : "")).catch(() => "");
+      p = getPhoto(id).then(async (b) => {
+        if (b) return URL.createObjectURL(b);
+        if (rawSupabaseUrl && !rawSupabaseUrl.includes("your-project")) {
+          const fn = id.endsWith(".jpg") ? id : `${id}.jpg`;
+          return `${rawSupabaseUrl}/storage/v1/object/public/photos/${fn}`;
+        }
+        return "";
+      }).catch(() => "");
     cache.set(id, p);
   }
   return p;
