@@ -2,11 +2,13 @@
 -- Run this in your Supabase SQL Editor:
 -- https://supabase.com/dashboard/project/qyamdaqryvfsarakooku/sql/new
 
--- 1. Ensure extensions
-create extension if not exists "uuid-ossp";
+-- Clean recreate of tables for Single-Owner Showcase
+drop table if exists public.photos cascade;
+drop table if exists public.trips cascade;
+drop table if exists public.profiles cascade;
 
--- 2. Trips Table (adaptable for single-owner showcase)
-create table if not exists public.trips (
+-- 1. Trips Table
+create table public.trips (
   id text primary key,
   owner_id text default 'default_owner',
   title text not null,
@@ -27,14 +29,8 @@ create table if not exists public.trips (
   deleted_at timestamptz
 );
 
--- Adjust constraints if table was already created with strict auth
-alter table if exists public.trips drop constraint if exists trips_owner_id_fkey;
-alter table if exists public.trips alter column owner_id drop not null;
-alter table if exists public.trips alter column owner_id set default 'default_owner';
-alter table if exists public.trips alter column id set data type text;
-
--- 3. Profiles Table
-create table if not exists public.profiles (
+-- 2. Profiles Table
+create table public.profiles (
   id uuid primary key default gen_random_uuid(),
   display_name text default 'Explorer',
   avatar_url text,
@@ -43,18 +39,16 @@ create table if not exists public.profiles (
   updated_at timestamptz default now() not null
 );
 
-alter table if exists public.profiles drop constraint if exists profiles_id_fkey;
-
--- 4. Grant table privileges to anon, authenticated and service_role
+-- 3. Grant table privileges to anon, authenticated and service_role
 grant usage on schema public to anon, authenticated, service_role;
 grant all on table public.trips to anon, authenticated, service_role;
 grant all on table public.profiles to anon, authenticated, service_role;
 
--- 5. Disable Row Level Security (RLS) for direct zero-login personal showcase
+-- 4. Disable Row Level Security (RLS) for direct zero-login personal showcase
 alter table public.trips disable row level security;
 alter table public.profiles disable row level security;
 
--- 6. Storage Bucket for Photos
+-- 5. Storage Bucket for Photos
 insert into storage.buckets (id, name, public)
 values ('photos', 'photos', true)
 on conflict (id) do update set public = true;
