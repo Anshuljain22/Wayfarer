@@ -142,19 +142,24 @@ export default function JourneyChapter({
             </button>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => useStore.getState().startEdit(m.id)}
-              className="p-1.5 rounded-full hover:bg-white/10 text-white/60 hover:text-white transition-colors"
-              title="Edit memory"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/8 hover:bg-white/15 text-white/90 text-xs font-medium transition-all border border-white/15 hover:border-[#ffb25b]/50"
+              title="Edit memory notes, photos, or date"
             >
-              <Pencil size={13} />
+              <Pencil size={12} className="text-[#ffb25b]" />
+              <span>Edit story</span>
             </button>
             <button
               type="button"
-              onClick={() => useStore.getState().deleteMemory(m.id)}
-              className="p-1.5 rounded-full hover:bg-rose-500/20 text-white/60 hover:text-rose-300 transition-colors"
+              onClick={() => {
+                if (confirm(`Delete “${m.title}”?`)) {
+                  useStore.getState().deleteMemory(m.id);
+                }
+              }}
+              className="p-1.5 rounded-full hover:bg-rose-500/20 text-white/50 hover:text-rose-300 transition-colors"
               title="Delete memory"
             >
               <Trash2 size={13} />

@@ -56,9 +56,17 @@ function Story({ id }: { id: string }) {
               </span>
             )}
           </div>
-          <button onClick={() => useStore.getState().select(null)} className="w-9 h-9 grid place-items-center rounded-full hover:bg-white/10 text-white/70" aria-label="Close">
-            <X size={18} />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => useStore.getState().startEdit(m.id)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-medium transition-all border border-white/20 hover:border-[#ffb25b]/60"
+            >
+              <Pencil size={12} className="text-[#ffb25b]" /> Edit story
+            </button>
+            <button onClick={() => useStore.getState().select(null)} className="w-9 h-9 grid place-items-center rounded-full hover:bg-white/10 text-white/70" aria-label="Close">
+              <X size={18} />
+            </button>
+          </div>
         </motion.div>
 
         <motion.div variants={item} className="mt-6 text-[11px] tracking-[0.28em] uppercase text-white/45">
@@ -114,22 +122,32 @@ function Story({ id }: { id: string }) {
           </motion.div>
         )}
 
-        <motion.div variants={item} className="mt-8 flex gap-4 text-xs text-white/45">
+        <motion.div variants={item} className="mt-8 pt-4 border-t border-white/10 flex items-center justify-between gap-3 text-xs text-white/60">
           <button
             onClick={() => useStore.getState().toggleCore(m.id)}
             className={`flex items-center gap-1.5 transition-colors ${m.isCore ? "text-[#ffd700]" : "hover:text-white"}`}
           >
-            <Star size={12} className={m.isCore ? "fill-[#ffd700]" : ""} /> {m.isCore ? "Core Memory" : "Make Core"}
+            <Star size={13} className={m.isCore ? "fill-[#ffd700]" : ""} /> {m.isCore ? "Core Memory" : "Make Core"}
           </button>
-          <button onClick={() => useStore.getState().startEdit(m.id)} className="flex items-center gap-1.5 hover:text-white transition-colors">
-            <Pencil size={12} /> Edit
-          </button>
-          <button
-            onClick={() => useStore.getState().deleteMemory(m.id)}
-            className="flex items-center gap-1.5 hover:text-rose-300 transition-colors"
-          >
-            <Trash2 size={12} /> Delete
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => useStore.getState().startEdit(m.id)}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#ffd08a] to-[#ffb25b] text-black font-semibold text-xs transition-all shadow-[0_0_15px_rgba(255,178,91,0.3)] hover:brightness-105 active:scale-95"
+            >
+              <Pencil size={12} /> Edit story & photos
+            </button>
+            <button
+              onClick={() => {
+                if (confirm("Delete this memory?")) {
+                  useStore.getState().deleteMemory(m.id);
+                }
+              }}
+              className="p-2 rounded-xl hover:bg-rose-500/20 text-white/50 hover:text-rose-300 transition-colors"
+              title="Delete memory"
+            >
+              <Trash2 size={13} />
+            </button>
+          </div>
         </motion.div>
       </motion.div>
     </PanelShell>
@@ -137,6 +155,7 @@ function Story({ id }: { id: string }) {
 }
 
 export default function RightPanel() {
+  const selectedId = useStore((s) => s.selectedId);
   const draft = useStore((s) => s.draft);
   const editingId = useStore((s) => s.editingId);
   const playing = useStore((s) => s.playing);
@@ -147,6 +166,7 @@ export default function RightPanel() {
   return (
     <AnimatePresence mode="wait">
       {!playing && formOpen && <MemoryForm key={key} />}
+      {!playing && !formOpen && selectedId && <Story key={"story-" + selectedId} id={selectedId} />}
     </AnimatePresence>
   );
 }

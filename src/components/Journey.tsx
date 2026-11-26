@@ -37,19 +37,15 @@ export default function Journey() {
             if (!chapterId) return;
             const targetMemory = sorted.find((m) => m.id === chapterId);
             if (targetMemory) {
-              const currentSelected = useStore.getState().selectedId;
-              if (currentSelected !== chapterId) {
-                // Pulse pin & fly globe without locking side drawer
-                useStore.setState({ selectedId: chapterId });
-                useStore
-                  .getState()
-                  .flyTo(
-                    targetMemory.lat,
-                    targetMemory.lng,
-                    1.2,
-                    prefersReducedMotion ? 400 : 1400
-                  );
-              }
+              // Fly globe to focus the chapter on scroll without covering the feed
+              useStore
+                .getState()
+                .flyTo(
+                  targetMemory.lat,
+                  targetMemory.lng,
+                  1.2,
+                  prefersReducedMotion ? 400 : 1400
+                );
             }
           }
         });
