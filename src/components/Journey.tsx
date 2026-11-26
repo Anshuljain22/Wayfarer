@@ -1,0 +1,133 @@
+import { useEffect, useMemo, useRef } from "react";
+import { useStore } from "../store";
+import { sortMemories } from "../derive";
+import JourneyChapter from "./JourneyChapter";
+
+export default function Journey() {
+  const memories = useStore((s) => s.memories);
+  const selectedId = useStore((s) => s.selectedId);
+  const sorted = useMemo(() => sortMemories(memories), [memories]);
+  const observerRef = useRef<IntersectionObserver | null>(null);
+  const isAutoScrolling = useRef(false);
+
+  // Group chapters by Year for faint year dividers
+  const groups = useMemo(() => {
+    const g: { year: string; items: (typeof sorted)[number][] }[] = [];
+    sorted.forEach((m) => {
+      const y = m.date.slice(0, 4);
+      let last = g[g.length - 1];
+      if (!last || last.year !== y) g.push((last = { year: y, items: [] }));
+      last.items.push(m);
+    });
+    return g;
+  }, [sorted]);
+
+  // Section 4: A chapter reaching mid-screen makes the globe fly there, the pin pulse, and the timeline dot light up.
+  useEffect(() => {
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    observerRef.current?.disconnect();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (isAutoScrolling.current) return;
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            const chapterId = entry.target.getAttribute("data-chapter-id");
+            if (!chapterId) return;
+            const targetMemory = sorted.find((m) => m.id === chapterId);
+            if (targetMemory) {
+              const currentSelected = useStore.getState().selectedId;
+              if (currentSelected !== chapterId) {
+                // Pulse pin & fly globe without locking side drawer
+                useStore.setState({ selectedId: chapterId });
+                useStore
+                  .getState()
+                  .flyTo(
+                    targetMemory.lat,
+                    targetMemory.lng,
+                    1.2,
+                    prefersReducedMotion ? 400 : 1400
+                  );
+              }
+            }
+          }
+        });
+      },
+      {
+        root: null,
+        rootMargin: "-35% 0px -40% 0px", // Trigger when chapter is centered in viewport
+        threshold: 0.1,
+      }
+    );
+    observerRef.current = observer;
+
+    sorted.forEach((m) => {
+      const el = document.getElementById(`chapter-${m.id}`);
+      if (el) observer.observe(el);
+    });
+
+    return () => observer.disconnect();
+  }, [sorted]);
+
+  // Scroll to chapter when selected from timeline dot or globe click
+  useEffect(() => {
+    if (!selectedId) return;
+    const el = document.getElementById(`chapter-${selectedId}`);
+    if (el) {
+      isAutoScrolling.current = true;
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      const timer = setTimeout(() => {
+        isAutoScrolling.current = false;
+      }, 900);
+      return () => clearTimeout(timer);
+    }
+  }, [selectedId]);
+
+  if (!sorted.length) return null;
+
+  return (
+    <section id="journey-feed" className="relative z-10 max-w-2xl mx-auto px-4 sm:px-8 py-12">
+      {/* Journey Section Intro */}
+      <div className="mb-14 text-center sm:text-left">
+        <div className="text-[11px] tracking-[0.3em] uppercase text-[#ffb25b] font-medium">
+          The Journey
+        </div>
+        <h2 className="font-display italic text-3xl sm:text-5xl mt-2 text-white">
+          Chapters of the Road
+        </h2>
+        <p className="mt-2 text-sm text-white/55 max-w-md">
+          Scroll through every stop. The globe turns with your footsteps, connecting cities, mountains, and memories into one continuous voyage.
+        </p>
+      </div>
+
+      {groups.map((group) => (
+        <div key={group.year} className="relative">
+          {/* Faint year divider */}
+          <div className="sticky top-20 z-20 flex items-center gap-4 my-10 py-2">
+            <span className="font-display italic text-3xl sm:text-4xl text-white/40 tracking-wider">
+              {group.year}
+            </span>
+            <div className="flex-1 h-px bg-gradient-to-r from-white/20 via-white/5 to-transparent" />
+          </div>
+
+          {/* Chapters in this year */}
+          {group.items.map((m, idx) => {
+            const globalIdx = sorted.findIndex((x) => x.id === m.id);
+            const prevMemory = globalIdx > 0 ? sorted[globalIdx - 1] : undefined;
+            return (
+              <JourneyChapter
+                key={m.id}
+                memory={m}
+                prevMemory={prevMemory}
+                isActive={selectedId === m.id}
+                onSelect={() => {
+                  useStore.getState().select(m.id);
+                }}
+              />
+            );
+          })}
+        </div>
+      ))}
+    </section>
+  );
+}

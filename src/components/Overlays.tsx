@@ -203,6 +203,26 @@ export function Lightbox() {
   const n = lb?.photos.length ?? 0;
   const go = (d: number) => setI((v) => (v + d + n) % n);
 
+  const touchStartX = useRef<number | null>(null);
+  const touchStartY = useRef<number | null>(null);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartX.current = e.touches[0].clientX;
+    touchStartY.current = e.touches[0].clientY;
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartX.current === null || touchStartY.current === null) return;
+    const deltaX = e.changedTouches[0].clientX - touchStartX.current;
+    const deltaY = e.changedTouches[0].clientY - touchStartY.current;
+    if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 40) {
+      if (deltaX < 0) go(1);
+      else go(-1);
+    }
+    touchStartX.current = null;
+    touchStartY.current = null;
+  };
+
   useEffect(() => {
     if (!lb) return;
     const h = (e: KeyboardEvent) => {
@@ -220,28 +240,58 @@ export function Lightbox() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md grid place-items-center"
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md grid place-items-center select-none"
           onClick={() => useStore.setState({ lightbox: null })}
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
         >
           {url && (
             <motion.img
               key={id}
-              initial={{ opacity: 0, scale: 0.96 }}
+              initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.2 }}
               src={url}
               alt=""
-              className="max-w-[92vw] max-h-[84vh] rounded-2xl shadow-2xl object-contain"
+              className="max-w-[92vw] max-h-[84vh] rounded-2xl shadow-2xl object-contain select-none"
               onClick={(e) => e.stopPropagation()}
             />
           )}
           {n > 1 && (
             <>
-              <button onClick={(e) => { e.stopPropagation(); go(-1); }} className="absolute left-3 sm:left-8 w-11 h-11 rounded-full glass grid place-items-center"><ChevronLeft /></button>
-              <button onClick={(e) => { e.stopPropagation(); go(1); }} className="absolute right-3 sm:right-8 w-11 h-11 rounded-full glass grid place-items-center"><ChevronRight /></button>
-              <div className="absolute bottom-6 text-xs tracking-widest text-white/60">{i + 1} / {n}</div>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  go(-1);
+                }}
+                className="absolute left-3 sm:left-8 w-11 h-11 rounded-full glass grid place-items-center hover:bg-white/15 transition-colors"
+                aria-label="Previous photo"
+              >
+                <ChevronLeft />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  go(1);
+                }}
+                className="absolute right-3 sm:right-8 w-11 h-11 rounded-full glass grid place-items-center hover:bg-white/15 transition-colors"
+                aria-label="Next photo"
+              >
+                <ChevronRight />
+              </button>
+              <div className="absolute bottom-6 text-xs tracking-widest text-white/70 bg-black/50 px-3 py-1 rounded-full backdrop-blur-sm">
+                {i + 1} / {n}
+              </div>
             </>
           )}
-          <button className="absolute top-5 right-5 w-10 h-10 rounded-full glass grid place-items-center" onClick={() => useStore.setState({ lightbox: null })}>
+          <button
+            type="button"
+            className="absolute top-5 right-5 w-10 h-10 rounded-full glass grid place-items-center hover:bg-white/15 transition-colors"
+            onClick={() => useStore.setState({ lightbox: null })}
+            aria-label="Close photo viewer"
+          >
             <X size={18} />
           </button>
         </motion.div>

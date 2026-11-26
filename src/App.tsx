@@ -4,8 +4,13 @@ import Timeline from "./components/Timeline";
 import PillBar from "./components/PillBar";
 import RightPanel from "./components/StoryPanel";
 import PosterDialog from "./components/PosterDialog";
+import Journey from "./components/Journey";
+import CoreMemoriesStrip from "./components/CoreMemoriesStrip";
+import Footer from "./components/Footer";
+import MemoryOfTheDay from "./components/MemoryOfTheDay";
 import { Brand, StatsOverlay, PlaybackCaption, Hints, Lightbox } from "./components/Overlays";
 import { useStore, stopPlay } from "./store";
+import { ChevronDown } from "lucide-react";
 
 function Stars() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -30,6 +35,36 @@ function Stars() {
     return () => window.removeEventListener("resize", draw);
   }, []);
   return <canvas ref={ref} className="fixed inset-0 z-0 pointer-events-none" />;
+}
+
+function Hero() {
+  const scrollDown = () => {
+    const el = document.getElementById("journey-feed");
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  return (
+    <section className="relative min-h-[92vh] sm:min-h-screen flex flex-col justify-end items-center pb-28 sm:pb-32 px-4 pointer-events-none">
+      <div className="text-center max-w-xl mx-auto pointer-events-auto">
+        <h1 className="font-display italic text-4xl sm:text-6xl text-white tracking-tight drop-shadow-2xl">
+          Journeys Around Earth
+        </h1>
+        <p className="mt-3 text-sm sm:text-base text-white/70 max-w-md mx-auto leading-relaxed drop-shadow-md">
+          A travel journal that turns your adventures into a living story. Add memories, photos, and routes across a responsive 3D globe.
+        </p>
+
+        <div className="mt-6 flex items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={scrollDown}
+            className="flex items-center gap-2 px-5 py-2.5 rounded-full glass hover:bg-white/15 text-xs sm:text-sm text-white font-medium transition-all shadow-lg active:scale-95"
+          >
+            Explore the chapters <ChevronDown size={15} className="animate-bounce" />
+          </button>
+        </div>
+      </div>
+    </section>
+  );
 }
 
 export default function App() {
@@ -63,12 +98,30 @@ export default function App() {
   }, []);
 
   return (
-    <div className="fixed inset-0 overflow-hidden">
+    <div className="relative min-h-screen text-white select-text">
+      {/* Background Starfield */}
       <Stars />
+
+      {/* Pinned 3D Earth Canvas */}
       <GlobeView />
+
+      {/* Overlays & Nav */}
       <Brand />
       <StatsOverlay />
+      <MemoryOfTheDay />
       <Timeline />
+
+      {/* Foreground Scrollable Narrative Feed */}
+      <main className="relative z-10">
+        <Hero />
+        <div className="lg:ml-[46vw] xl:ml-[48vw]">
+          <Journey />
+        </div>
+        <CoreMemoriesStrip />
+        <Footer />
+      </main>
+
+      {/* Floating HUD Elements */}
       <RightPanel />
       <PlaybackCaption />
       <PillBar />

@@ -316,7 +316,7 @@ export default function GlobeView() {
     m.tex.needsUpdate = true;
   }, [memories]);
 
-  // ---------- prefs / panel offset ----------
+  // ---------- prefs / panel & scroll offset ----------
   const panelOpen = !!selectedId || !!draft?.open || !!editingId;
   useEffect(() => {
     target.current.daynight = prefs.daynight ? 1 : 0;
@@ -324,10 +324,25 @@ export default function GlobeView() {
   }, [prefs.daynight, prefs.scratch]);
 
   useEffect(() => {
-    const host = hostRef.current!;
-    const mobile = window.innerWidth < 760;
-    target.current.x = panelOpen && !mobile ? Math.min(220, host.clientWidth * 0.2) : 0;
-    target.current.y = panelOpen && mobile ? host.clientHeight * 0.26 : 0;
+    const host = hostRef.current;
+    if (!host) return;
+
+    const updateOffset = () => {
+      const mobile = window.innerWidth < 1024;
+      const scrolled = window.scrollY > 220;
+      const shouldOffset = panelOpen || scrolled;
+
+      target.current.x = shouldOffset && !mobile ? Math.min(280, host.clientWidth * 0.24) : 0;
+      target.current.y = shouldOffset && mobile ? host.clientHeight * 0.28 : 0;
+    };
+
+    updateOffset();
+    window.addEventListener("scroll", updateOffset, { passive: true });
+    window.addEventListener("resize", updateOffset, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", updateOffset);
+      window.removeEventListener("resize", updateOffset);
+    };
   }, [panelOpen]);
 
   // ---------- rotation ----------

@@ -137,7 +137,6 @@ function Story({ id }: { id: string }) {
 }
 
 export default function RightPanel() {
-  const selectedId = useStore((s) => s.selectedId);
   const draft = useStore((s) => s.draft);
   const editingId = useStore((s) => s.editingId);
   const playing = useStore((s) => s.playing);
@@ -148,7 +147,6 @@ export default function RightPanel() {
   return (
     <AnimatePresence mode="wait">
       {!playing && formOpen && <MemoryForm key={key} />}
-      {!playing && !formOpen && selectedId && <Story key="story" id={selectedId} />}
     </AnimatePresence>
   );
 }
