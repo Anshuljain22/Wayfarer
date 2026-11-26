@@ -1,0 +1,345 @@
+import { useEffect, useRef, useState } from "react";
+import { X, ImagePlus, Loader2, Star } from "lucide-react";
+import { useStore, type TripChoice } from "../store";
+import { MOODS, TYPES, type MemType, type Mood } from "../types";
+import { forgetPhoto, savePhotoFile, usePhotoUrl } from "../photos";
+import { countryAt, reverseGeocode } from "../geo";
+import { PanelShell } from "./PanelShell";
+
+function Thumb({ id, isCover, onSetCover, onRemove }: { id: string; isCover: boolean; onSetCover: () => void; onRemove: () => void }) {
+  const url = usePhotoUrl(id);
+  return (
+    <div
+      onClick={onSetCover}
+      className={`relative w-16 h-16 rounded-xl bg-white/8 bg-cover bg-center shrink-0 cursor-pointer border transition-all ${
+        isCover ? "border-[#ffd700] shadow-[0_0_12px_rgba(255,215,0,0.35)]" : "border-white/10 hover:border-white/30"
+      }`}
+      style={url ? { backgroundImage: `url("${url}")` } : undefined}
+      title={isCover ? "Cover photo" : "Click to set as cover photo"}
+    >
+      {isCover && (
+        <span className="absolute bottom-1 left-1 bg-black/80 rounded-full px-1.5 py-0.5 text-[8px] font-bold text-[#ffd700] flex items-center gap-0.5 pointer-events-none">
+          <Star size={7} className="fill-[#ffd700]" /> Cover
+        </span>
+      )}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onRemove();
+        }}
+        className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-black/80 border border-white/20 grid place-items-center hover:bg-rose-500/80 transition-colors"
+      >
+        <X size={10} />
+      </button>
+    </div>
+  );
+}
+
+const label = "block text-[10px] tracking-[0.22em] uppercase text-white/45 mb-2";
+const field = "w-full bg-white/6 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-[#ffb25b]/70 focus:bg-white/8 transition-colors placeholder:text-white/30";
+
+export default function MemoryForm() {
+  const trips = useStore((s) => s.trips);
+  // snapshot at mount so the form survives its own exit animation
+  const [init] = useState(() => {
+    const st = useStore.getState();
+    const editing = st.editingId ? st.memories.find((m) => m.id === st.editingId) : undefined;
+    const d = st.draft;
+    return { editing, draft: d, lat: editing?.lat ?? d?.lat ?? 0, lng: editing?.lng ?? d?.lng ?? 0 };
+  });
+  const { editing, draft, lat, lng } = init;
+
+  const [title, setTitle] = useState(editing?.title ?? draft?.title ?? "");
+  const [place, setPlace] = useState(editing?.place ?? draft?.place ?? "");
+  const [date, setDate] = useState(editing?.date ?? draft?.date ?? new Date().toISOString().slice(0, 10));
+  const [type, setType] = useState<MemType>(editing?.type ?? draft?.type ?? "city");
+  const [mood, setMood] = useState<Mood>(editing?.mood ?? draft?.mood ?? "joyful");
+  const [note, setNote] = useState(editing?.note ?? draft?.note ?? "");
+  const [photos, setPhotos] = useState<string[]>(editing?.photos ?? draft?.photos ?? []);
+  const [isCore, setIsCore] = useState<boolean>(editing?.isCore ?? draft?.isCore ?? false);
+  const [coverPhoto, setCoverPhoto] = useState<string>(editing?.coverPhoto ?? draft?.coverPhoto ?? "");
+  const [busy, setBusy] = useState(false);
+  const [tripSel, setTripSel] = useState<string>(
+    editing ? (trips.find((t) => t.memoryIds.includes(editing.id))?.id ?? "none") : (draft?.tripSel ?? "none"),
+  );
+  const [newTrip, setNewTrip] = useState(draft?.newTrip ?? "");
+  const added = useRef<string[]>([]);
+  const saved = useRef(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const titleTouched = useRef(!!title);
+
+  // Autosave draft to store if creating a new memory
+  useEffect(() => {
+    if (editing) return;
+    useStore.setState({
+      draft: {
+        lat,
+        lng,
+        open: true,
+        title,
+        place,
+        date,
+        type,
+        mood,
+        note,
+        photos,
+        isCore,
+        coverPhoto,
+        tripSel,
+        newTrip,
+      },
+    });
+  }, [editing, lat, lng, title, place, date, type, mood, note, photos, isCore, coverPhoto, tripSel, newTrip]);
+
+  // reverse-geocode a clicked point to suggest a name
+  useEffect(() => {
+    if (editing || place) return;
+    const c = countryAt(lat, lng);
+    const ctrl = new AbortController();
+    reverseGeocode(lat, lng, ctrl.signal)
+      .then((r) => {
+        const p = [r.name, r.country].filter(Boolean).join(", ");
+        if (p) setPlace(p);
+        if (r.name && !titleTouched.current) setTitle(r.name);
+      })
+      .catch(() => {
+        if (c) setPlace(c);
+      });
+    return () => ctrl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // remove orphaned uploads if the user cancels
+  useEffect(
+    () => () => {
+      if (!saved.current) added.current.forEach(forgetPhoto);
+    },
+    [],
+  );
+
+  const addFiles = async (files: FileList | File[]) => {
+    setBusy(true);
+    const ids: string[] = [];
+    for (const f of Array.from(files)) {
+      if (!f.type.startsWith("image/")) continue;
+      try {
+        ids.push(await savePhotoFile(f));
+      } catch {
+        useStore.getState().showToast("Couldn't read " + f.name);
+      }
+    }
+    added.current.push(...ids);
+    setPhotos((p) => [...p, ...ids]);
+    setBusy(false);
+  };
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+    const s = useStore.getState();
+    const choice: TripChoice =
+      tripSel === "none" ? { kind: "none" } : tripSel === "new" ? { kind: "new", name: newTrip || title } : { kind: "existing", id: tripSel };
+    const data = {
+      title: title.trim(),
+      place: place.trim() || undefined,
+      lat,
+      lng,
+      date,
+      note: note.trim(),
+      type,
+      mood,
+      photos,
+      isCore,
+      coverPhoto: coverPhoto || photos[0],
+    };
+    saved.current = true;
+    if (editing) {
+      // drop photos the user removed
+      editing.photos.filter((p) => !photos.includes(p) && !p.startsWith("sample:")).forEach(forgetPhoto);
+      s.updateMemory(editing.id, data, choice);
+      s.closeForm();
+      s.select(editing.id);
+    } else {
+      const id = s.addMemory(data, choice);
+      s.closeForm();
+      s.select(id);
+      s.showToast("Pin dropped ✦");
+    }
+  };
+
+  const close = () => useStore.getState().closeForm();
+  const color = TYPES[type].color;
+
+  return (
+    <PanelShell color={color}>
+      <form onSubmit={submit} className="space-y-5">
+        <div className="flex items-start justify-between">
+          <div>
+            <div className="text-[11px] tracking-[0.28em] uppercase text-white/45">{editing ? "Edit memory" : "New memory"}</div>
+            <h2 className="font-display italic text-3xl mt-1">{editing ? "Rewrite the story" : "Drop a pin"}</h2>
+            <div className="text-xs text-white/40 mt-1 tabular-nums">
+              {lat.toFixed(2)}°, {lng.toFixed(2)}° {countryAt(lat, lng) ? "· " + countryAt(lat, lng) : ""}
+            </div>
+          </div>
+          <button type="button" onClick={close} className="w-9 h-9 grid place-items-center rounded-full hover:bg-white/10 text-white/70" aria-label="Close">
+            <X size={18} />
+          </button>
+        </div>
+
+        <div>
+          <label className={label}>Title</label>
+          <input
+            autoFocus
+            className={field}
+            placeholder="What was this moment?"
+            value={title}
+            onChange={(e) => {
+              titleTouched.current = true;
+              setTitle(e.target.value);
+            }}
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className={label}>Place</label>
+            <input className={field} placeholder="City, Country" value={place} onChange={(e) => setPlace(e.target.value)} />
+          </div>
+          <div>
+            <label className={label}>Date</label>
+            <input type="date" className={field} value={date} onChange={(e) => setDate(e.target.value)} />
+          </div>
+        </div>
+
+        <div>
+          <label className={label}>Pin type</label>
+          <div className="grid grid-cols-4 gap-2">
+            {(Object.keys(TYPES) as MemType[]).map((k) => (
+              <button
+                type="button"
+                key={k}
+                onClick={() => setType(k)}
+                className="rounded-2xl py-2.5 text-[11px] border transition-all"
+                style={{
+                  borderColor: type === k ? TYPES[k].color : "rgba(255,255,255,0.1)",
+                  background: type === k ? TYPES[k].color + "22" : "rgba(255,255,255,0.04)",
+                  boxShadow: type === k ? `0 0 18px ${TYPES[k].color}44` : "none",
+                }}
+              >
+                <span className="block text-lg leading-none mb-1">{TYPES[k].glyph}</span>
+                {TYPES[k].label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <label className={label}>Mood</label>
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(MOODS) as Mood[]).map((k) => (
+              <button
+                type="button"
+                key={k}
+                onClick={() => setMood(k)}
+                className={`px-3 py-1.5 rounded-full text-xs border transition-colors ${mood === k ? "bg-white/90 text-[#0b1020] border-white" : "border-white/15 text-white/70 hover:bg-white/8"}`}
+              >
+                {MOODS[k].emoji} {MOODS[k].label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <label className={label}>Note</label>
+          <textarea className={field + " resize-none font-display text-[15px]"} rows={4} placeholder="A few lines you'll want to remember…" value={note} onChange={(e) => setNote(e.target.value)} />
+        </div>
+
+        <div>
+          <label className={label}>Photos</label>
+          <div
+            className="flex gap-2 items-center overflow-x-auto no-scrollbar"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              addFiles(e.dataTransfer.files);
+            }}
+          >
+            {photos.map((p) => (
+              <Thumb
+                key={p}
+                id={p}
+                isCover={p === (coverPhoto || photos[0])}
+                onSetCover={() => setCoverPhoto(p)}
+                onRemove={() => {
+                  setPhotos((x) => x.filter((y) => y !== p));
+                  if (coverPhoto === p) setCoverPhoto("");
+                }}
+              />
+            ))}
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              className="w-16 h-16 shrink-0 rounded-xl border border-dashed border-white/25 grid place-items-center text-white/50 hover:text-white hover:border-white/50 transition-colors"
+            >
+              {busy ? <Loader2 size={18} className="animate-spin" /> : <ImagePlus size={18} />}
+            </button>
+          </div>
+          <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => e.target.files && addFiles(e.target.files)} />
+          <p className="text-[11px] text-white/35 mt-2">Stored privately in IndexedDB. Click a photo to set as cover.</p>
+        </div>
+
+        <div className="flex items-center justify-between p-3.5 rounded-2xl border border-white/10 bg-white/4">
+          <div className="flex items-center gap-3">
+            <span className={`w-8 h-8 rounded-full grid place-items-center transition-colors ${isCore ? "bg-[#ffd700]/20 text-[#ffd700] border border-[#ffd700]/40" : "bg-white/8 text-white/50 border border-white/10"}`}>
+              <Star size={16} className={isCore ? "fill-[#ffd700]" : ""} />
+            </span>
+            <div>
+              <div className="text-sm font-medium text-white flex items-center gap-1.5">
+                Core Memory
+                {isCore && <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#ffd700]/20 text-[#ffd700] font-semibold">STARRED</span>}
+              </div>
+              <div className="text-[11px] text-white/40">Gives this pin a glowing gold ring on the globe</div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsCore(!isCore)}
+            className={`w-10 h-6 rounded-full p-0.5 transition-colors ${isCore ? "bg-[#ffd700]" : "bg-white/15"}`}
+            aria-label="Toggle Core Memory"
+          >
+            <span className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${isCore ? "translate-x-4" : ""}`} />
+          </button>
+        </div>
+
+        <div>
+          <label className={label}>Trip & route</label>
+          <select className={field} value={tripSel} onChange={(e) => setTripSel(e.target.value)}>
+            <option value="none">No route — standalone pin</option>
+            {trips.map((t) => (
+              <option key={t.id} value={t.id}>
+                Add to “{t.name}”
+              </option>
+            ))}
+            <option value="new">＋ Start a new trip…</option>
+          </select>
+          {tripSel === "new" && <input className={field + " mt-2"} placeholder="Trip name (e.g. Autumn in Seoul)" value={newTrip} onChange={(e) => setNewTrip(e.target.value)} />}
+          <p className="text-[11px] text-white/35 mt-2">Stops are connected by date, so the glowing route follows the order you travelled.</p>
+        </div>
+
+        <div className="flex gap-3 pt-2">
+          <button
+            type="submit"
+            disabled={!title.trim()}
+            className="flex-1 h-11 rounded-full font-semibold text-sm text-[#1a1000] bg-gradient-to-br from-[#ffd08a] to-[#ffb25b] shadow-[0_0_28px_rgba(255,178,91,0.35)] disabled:opacity-40 disabled:shadow-none active:scale-[0.98] transition-all"
+          >
+            {editing ? "Save changes" : "Save memory"}
+          </button>
+          <button type="button" onClick={close} className="h-11 px-5 rounded-full text-sm text-white/70 hover:bg-white/10">
+            Cancel
+          </button>
+        </div>
+      </form>
+    </PanelShell>
+  );
+}

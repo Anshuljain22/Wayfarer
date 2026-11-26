@@ -1,0 +1,323 @@
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import type { Memory, Trip } from "./types";
+import { SAMPLE_MEMORIES, SAMPLE_TRIPS } from "./sample";
+import { sortMemories } from "./derive";
+import { blobToDataUrl, clearPhotos, dataUrlToBlob, forgetPhoto, getPhoto, putPhoto } from "./photos";
+
+export type TripChoice = { kind: "none" } | { kind: "existing"; id: string } | { kind: "new"; name: string };
+export interface Draft {
+  lat: number;
+  lng: number;
+  open: boolean;
+  title?: string;
+  place?: string;
+  date?: string;
+  note?: string;
+  type?: Memory["type"];
+  mood?: Memory["mood"];
+  photos?: string[];
+  isCore?: boolean;
+  coverPhoto?: string;
+  tripSel?: string;
+  newTrip?: string;
+}
+export interface Prefs {
+  daynight: boolean;
+  scratch: boolean;
+  stats: boolean;
+  autorotate: boolean;
+}
+
+export interface ToastInfo {
+  msg: string;
+  undoAction?: () => void;
+}
+
+const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
+
+let pendingUndo: { memory: Memory; trips: Trip[] } | null = null;
+let finalizeDeleteTimer: ReturnType<typeof setTimeout> | undefined;
+
+interface State {
+  memories: Memory[];
+  trips: Trip[];
+  prefs: Prefs;
+
+  selectedId: string | null;
+  draft: Draft | null;
+  editingId: string | null;
+  pickMode: boolean;
+  cutoff: number | null;
+  playing: boolean;
+  playIndex: number;
+  fly: { lat: number; lng: number; alt: number; ms: number; k: number } | null;
+  lightbox: { photos: string[]; index: number } | null;
+  poster: boolean;
+  toast: ToastInfo | null;
+  popover: "search" | "mode" | null;
+
+  flyTo: (lat: number, lng: number, alt?: number, ms?: number) => void;
+  select: (id: string | null) => void;
+  setDraft: (d: Draft | null) => void;
+  setPickMode: (v: boolean) => void;
+  setPopover: (p: State["popover"]) => void;
+  setPref: <K extends keyof Prefs>(k: K, v: Prefs[K]) => void;
+  startEdit: (id: string) => void;
+  closeForm: () => void;
+  addMemory: (m: Omit<Memory, "id">, trip: TripChoice) => string;
+  updateMemory: (id: string, m: Omit<Memory, "id">, trip: TripChoice) => void;
+  deleteMemory: (id: string) => void;
+  undoDelete: () => void;
+  toggleCore: (id: string) => void;
+  showToast: (msg: string, undoAction?: () => void) => void;
+  resetSample: () => void;
+  clearAll: () => void;
+  importData: (json: string) => Promise<void>;
+  exportData: () => Promise<void>;
+}
+
+function insertInTrip(trip: Trip, m: Memory, others: Memory[]): Trip {
+  const byId = new Map(others.map((x) => [x.id, x]));
+  const idx = trip.memoryIds.findIndex((id) => (byId.get(id)?.date ?? "") > m.date);
+  const ids = [...trip.memoryIds];
+  if (idx < 0) ids.push(m.id);
+  else ids.splice(idx, 0, m.id);
+  return { ...trip, memoryIds: ids };
+}
+
+function place(trips: Trip[], m: Memory, others: Memory[], choice: TripChoice): Trip[] {
+  if (choice.kind === "none") return trips;
+  if (choice.kind === "new") return [...trips, { id: "t" + uid(), name: choice.name.trim() || "Untitled trip", memoryIds: [m.id] }];
+  return trips.map((t) => (t.id === choice.id ? insertInTrip(t, m, others) : t));
+}
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+export const useStore = create<State>()(
+  persist(
+    (set, get) => ({
+      memories: SAMPLE_MEMORIES,
+      trips: SAMPLE_TRIPS,
+      prefs: { daynight: true, scratch: false, stats: true, autorotate: true },
+
+      selectedId: null,
+      draft: null,
+      editingId: null,
+      pickMode: false,
+      cutoff: null,
+      playing: false,
+      playIndex: -1,
+      fly: null,
+      lightbox: null,
+      poster: false,
+      toast: null,
+      popover: null,
+
+      flyTo: (lat, lng, alt = 1.15, ms = 1600) =>
+        set((s) => ({ fly: { lat, lng, alt, ms, k: (s.fly?.k ?? 0) + 1 } })),
+
+      select: (id) => {
+        stopPlay();
+        if (!id) return set({ selectedId: null });
+        const m = get().memories.find((x) => x.id === id);
+        if (!m) return;
+        set({ selectedId: id, draft: null, editingId: null, pickMode: false, popover: null });
+        get().flyTo(m.lat, m.lng, 1.1, 1500);
+      },
+
+      setDraft: (d) => set({ draft: d, selectedId: d ? null : get().selectedId, editingId: null, popover: null }),
+      setPickMode: (v) => set({ pickMode: v, popover: null, ...(v ? { selectedId: null, draft: null, editingId: null } : {}) }),
+      setPopover: (p) => set({ popover: p, ...(p ? { pickMode: false } : {}) }),
+      setPref: (k, v) => set((s) => ({ prefs: { ...s.prefs, [k]: v } })),
+
+      startEdit: (id) => set({ editingId: id, draft: null }),
+      closeForm: () => set({ draft: null, editingId: null }),
+
+      addMemory: (m, choice) => {
+        const now = new Date().toISOString();
+        const mem: Memory = {
+          ...m,
+          id: "m" + uid(),
+          isCore: m.isCore ?? false,
+          coverPhoto: m.coverPhoto ?? m.photos[0],
+          createdAt: now,
+          updatedAt: now,
+        };
+        const { memories, trips } = get();
+        set({ memories: [...memories, mem], trips: place(trips, mem, memories, choice) });
+        return mem.id;
+      },
+
+      updateMemory: (id, m, choice) => {
+        const { memories, trips } = get();
+        const existing = memories.find((x) => x.id === id);
+        const now = new Date().toISOString();
+        const mem: Memory = {
+          ...m,
+          id,
+          isCore: m.isCore ?? existing?.isCore ?? false,
+          coverPhoto: m.coverPhoto ?? m.photos[0] ?? existing?.coverPhoto,
+          createdAt: existing?.createdAt ?? now,
+          updatedAt: now,
+        };
+        const others = memories.filter((x) => x.id !== id);
+        const stripped = trips
+          .map((t) => ({ ...t, memoryIds: t.memoryIds.filter((x) => x !== id) }))
+          .filter((t) => t.memoryIds.length > 0);
+        // keep an existing trip alive even if it only contained this memory
+        const keep = choice.kind === "existing" && !stripped.find((t) => t.id === choice.id)
+          ? [...stripped, { ...(trips.find((t) => t.id === choice.id) as Trip), memoryIds: [] }]
+          : stripped;
+        set({ memories: [...others, mem], trips: place(keep, mem, others, choice) });
+      },
+
+      deleteMemory: (id) => {
+        const { memories, trips } = get();
+        const mem = memories.find((m) => m.id === id);
+        if (!mem) return;
+
+        // Save state for undo buffer
+        pendingUndo = {
+          memory: { ...mem },
+          trips: trips.map((t) => ({ ...t, memoryIds: [...t.memoryIds] })),
+        };
+
+        if (finalizeDeleteTimer) clearTimeout(finalizeDeleteTimer);
+        finalizeDeleteTimer = setTimeout(() => {
+          if (pendingUndo?.memory.id === id) {
+            pendingUndo.memory.photos.forEach((p) => !p.startsWith("sample:") && forgetPhoto(p));
+            pendingUndo = null;
+          }
+        }, 7000);
+
+        set({
+          memories: memories.filter((m) => m.id !== id),
+          trips: trips
+            .map((t) => ({ ...t, memoryIds: t.memoryIds.filter((x) => x !== id) }))
+            .filter((t) => t.memoryIds.length > 0),
+          selectedId: null,
+          editingId: null,
+        });
+
+        get().showToast(`Deleted “${mem.title}”`, () => get().undoDelete());
+      },
+
+      undoDelete: () => {
+        if (!pendingUndo) return;
+        const { memory, trips: prevTrips } = pendingUndo;
+        if (finalizeDeleteTimer) clearTimeout(finalizeDeleteTimer);
+        pendingUndo = null;
+
+        const { memories } = get();
+        set({
+          memories: [...memories, memory],
+          trips: prevTrips,
+          selectedId: memory.id,
+        });
+        get().showToast(`Restored “${memory.title}”`);
+      },
+
+      toggleCore: (id) => {
+        const { memories } = get();
+        const m = memories.find((x) => x.id === id);
+        if (!m) return;
+        const nextIsCore = !m.isCore;
+        const now = new Date().toISOString();
+        set({
+          memories: memories.map((x) => (x.id === id ? { ...x, isCore: nextIsCore, updatedAt: now } : x)),
+        });
+        get().showToast(nextIsCore ? "Marked as core memory ⭐" : "Removed from core memories");
+      },
+
+      showToast: (msg, undoAction) => {
+        set({ toast: { msg, undoAction } });
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => set({ toast: null }), undoAction ? 6000 : 2800);
+      },
+
+      resetSample: () => {
+        stopPlay();
+        clearPhotos();
+        set({ memories: SAMPLE_MEMORIES, trips: SAMPLE_TRIPS, selectedId: null, draft: null, editingId: null, popover: null });
+        get().showToast("Sample journey restored");
+      },
+
+      clearAll: () => {
+        stopPlay();
+        clearPhotos();
+        set({ memories: [], trips: [], selectedId: null, draft: null, editingId: null, popover: null });
+        get().showToast("Journal cleared — drop your first pin");
+      },
+
+      exportData: async () => {
+        const { memories, trips } = get();
+        const photos: Record<string, string> = {};
+        for (const m of memories)
+          for (const p of m.photos) {
+            if (p.startsWith("sample:") || photos[p]) continue;
+            const b = await getPhoto(p);
+            if (b) photos[p] = await blobToDataUrl(b);
+          }
+        const blob = new Blob([JSON.stringify({ app: "wayfarer", version: 1, memories, trips, photos }, null, 2)], {
+          type: "application/json",
+        });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `wayfarer-journal-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        get().showToast("Journal exported");
+      },
+
+      importData: async (json) => {
+        try {
+          const d = JSON.parse(json);
+          if (!Array.isArray(d.memories) || !Array.isArray(d.trips)) throw new Error("bad file");
+          for (const [id, url] of Object.entries(d.photos ?? {})) await putPhoto(id, await dataUrlToBlob(url as string));
+          stopPlay();
+          set({ memories: d.memories, trips: d.trips, selectedId: null, draft: null, editingId: null, popover: null });
+          get().showToast(`Imported ${d.memories.length} memories`);
+        } catch {
+          get().showToast("That file doesn't look like a journal export");
+        }
+      },
+    }),
+    {
+      name: "wayfarer-journal-v1",
+      partialize: (s) => ({ memories: s.memories, trips: s.trips, prefs: s.prefs, draft: s.draft }),
+    },
+  ),
+);
+
+// ---------------- "Play my year" ----------------
+let playToken = 0;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export function stopPlay() {
+  playToken++;
+  const s = useStore.getState();
+  if (s.playing || s.cutoff !== null) useStore.setState({ playing: false, playIndex: -1, cutoff: null });
+}
+
+export async function playYear() {
+  const s = useStore.getState();
+  const list = sortMemories(s.memories);
+  if (!list.length) return s.showToast("Add a memory first");
+  const token = ++playToken;
+  useStore.setState({ playing: true, playIndex: -1, cutoff: -1, selectedId: null, draft: null, editingId: null, popover: null, pickMode: false });
+  s.flyTo(list[0].lat, list[0].lng, 2.3, 1200);
+  await sleep(1300);
+  for (let i = 0; i < list.length; i++) {
+    if (token !== playToken) return;
+    const m = list[i];
+    useStore.setState({ playIndex: i, cutoff: i });
+    useStore.getState().flyTo(m.lat, m.lng, 1.05, i === 0 ? 2200 : 2600);
+    await sleep(i === 0 ? 6200 : 6600);
+  }
+  if (token !== playToken) return;
+  useStore.setState({ playIndex: list.length, cutoff: null });
+  useStore.getState().flyTo(20, 10, 2.4, 3000);
+  await sleep(4200);
+  if (token === playToken) useStore.setState({ playing: false, playIndex: -1 });
+}

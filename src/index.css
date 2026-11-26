@@ -1,0 +1,293 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Fraunces", "Iowan Old Style", Georgia, serif;
+  --color-ink: #03050d;
+  --color-amber-glow: #ffb25b;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: #03050d;
+  color: #e8ecff;
+  font-family: var(--font-sans);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  background:
+    radial-gradient(1200px 700px at 70% 20%, rgba(60, 80, 190, 0.18), transparent 60%),
+    radial-gradient(900px 600px at 15% 85%, rgba(150, 70, 190, 0.14), transparent 60%),
+    #03050d;
+}
+
+button {
+  font: inherit;
+}
+
+::selection {
+  background: rgba(255, 178, 91, 0.35);
+}
+
+.glass {
+  background: rgba(10, 15, 36, 0.55);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+/* ---------------- pins ---------------- */
+.pin-root {
+  position: relative;
+  width: 0;
+  height: 0;
+  transition: opacity 0.25s;
+}
+.pin-root:hover {
+  z-index: 20;
+}
+.pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 30px;
+  height: 30px;
+  transform: translate(-50%, -50%);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.3), opacity 0.4s, filter 0.4s;
+}
+.pin:hover {
+  transform: translate(-50%, -50%) scale(1.18);
+}
+.pin-core {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  background: radial-gradient(circle at 35% 30%, #1b2347, #070b1c 70%);
+  border: 2px solid var(--c);
+  box-shadow:
+    0 0 12px var(--c),
+    0 0 28px color-mix(in srgb, var(--c) 55%, transparent),
+    inset 0 0 8px color-mix(in srgb, var(--c) 45%, transparent);
+}
+.pin-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--c);
+  animation: ping 2.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+  pointer-events: none;
+}
+.pin-active {
+  transform: translate(-50%, -50%) scale(1.4);
+}
+.pin-active:hover {
+  transform: translate(-50%, -50%) scale(1.45);
+}
+.pin-active .pin-core {
+  box-shadow:
+    0 0 18px var(--c),
+    0 0 46px var(--c),
+    inset 0 0 10px color-mix(in srgb, var(--c) 60%, transparent);
+}
+.pin-dim {
+  opacity: 0.18;
+  filter: grayscale(0.8);
+}
+.pin-core-memory {
+  transform: translate(-50%, -50%) scale(1.15);
+}
+.pin-core-memory.pin-active {
+  transform: translate(-50%, -50%) scale(1.48);
+}
+.pin-ring-gold {
+  border: 2px solid #ffd700 !important;
+  box-shadow: 0 0 16px rgba(255, 215, 0, 0.7);
+  animation: ping 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+.pin-core-gold {
+  border: 2.2px solid #ffd700 !important;
+  box-shadow:
+    0 0 16px #ffb25b,
+    0 0 32px rgba(255, 178, 91, 0.55),
+    inset 0 0 10px rgba(255, 215, 0, 0.45) !important;
+}
+.pin-star-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffd700;
+  color: #1a1000;
+  font-size: 9px;
+  font-weight: bold;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 10px rgba(255, 215, 0, 0.8);
+  pointer-events: none;
+}
+.pin-ghost .pin-core {
+  font-size: 18px;
+  color: #fff;
+  border-style: dashed;
+  background: rgba(255, 255, 255, 0.08);
+}
+.pin-label {
+  position: absolute;
+  left: 0;
+  top: 24px;
+  transform: translateX(-50%) translateY(-4px);
+  white-space: nowrap;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(6, 9, 24, 0.7);
+  backdrop-filter: blur(8px);
+  border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+  color: #fff;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+}
+.pin-root:hover .pin-label {
+  opacity: 1;
+  transform: translateX(-50%);
+}
+.drop-btn {
+  position: absolute;
+  left: 0;
+  top: 26px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 7px 14px;
+  border-radius: 999px;
+  color: #1a1000;
+  background: linear-gradient(135deg, #ffd08a, #ffb25b);
+  border: 0;
+  box-shadow: 0 6px 24px rgba(255, 178, 91, 0.45);
+  animation: popIn 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
+}
+
+@keyframes ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.8;
+  }
+  75%,
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.7);
+  }
+}
+
+/* ---------------- memory orbs ---------------- */
+.orbs {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.7s;
+}
+[data-zoom="in"] .orbs {
+  opacity: 1;
+}
+[data-zoom="in"] .orb {
+  pointer-events: auto;
+}
+.orb {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--s);
+  height: var(--s);
+  padding: 0;
+  cursor: pointer;
+  border-radius: 50%;
+  background-color: #11183a;
+  background-size: cover;
+  background-position: center;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.55),
+    0 0 22px color-mix(in srgb, var(--c) 55%, transparent);
+  transform: translate(calc(var(--x) - 50%), calc(var(--y) - 50%));
+  animation:
+    orbIn 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.3) var(--d) both,
+    orbFloat var(--fd) ease-in-out var(--d) infinite;
+  transition: filter 0.2s;
+}
+.orb:hover {
+  filter: brightness(1.15);
+  z-index: 5;
+}
+@keyframes orbIn {
+  from {
+    scale: 0.1;
+    opacity: 0;
+  }
+}
+@keyframes orbFloat {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: var(--fx) var(--fy);
+  }
+}
+
+/* ---------------- misc ---------------- */
+.font-display {
+  font-family: var(--font-display);
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: invert(0.8);
+}
+
+select option {
+  background: #0b1020;
+  color: #e8ecff;
+}
+
+@utility fade-mask-l {
+  mask-image: linear-gradient(to left, #000 62%, transparent);
+  -webkit-mask-image: linear-gradient(to left, #000 62%, transparent);
+}
+@utility fade-mask-t {
+  mask-image: linear-gradient(to top, #000 85%, transparent);
+  -webkit-mask-image: linear-gradient(to top, #000 85%, transparent);
+}
