@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { X, ImagePlus, Loader2, Star } from "lucide-react";
+import { X, ImagePlus, Loader2, Star, MapPin, Search, PlusCircle, Check } from "lucide-react";
 import { useStore, type TripChoice } from "../store";
 import { MOODS, TYPES, type MemType, type Mood } from "../types";
 import { forgetPhoto, savePhotoFile, usePhotoUrl } from "../photos";
-import { countryAt, reverseGeocode } from "../geo";
+import { countryAt, reverseGeocode, matchLocalCities, searchPlaces, type Place } from "../geo";
 import { PanelShell } from "./PanelShell";
 
 function Thumb({ id, isCover, onSetCover, onRemove }: { id: string; isCover: boolean; onSetCover: () => void; onRemove: () => void }) {
@@ -48,7 +48,10 @@ export default function MemoryForm() {
     const d = st.draft;
     return { editing, draft: d, lat: editing?.lat ?? d?.lat ?? 0, lng: editing?.lng ?? d?.lng ?? 0 };
   });
-  const { editing, draft, lat, lng } = init;
+  const { editing, draft } = init;
+
+  const [coords, setCoords] = useState<{ lat: number; lng: number }>({ lat: init.lat, lng: init.lng });
+  const { lat, lng } = coords;
 
   const [title, setTitle] = useState(editing?.title ?? draft?.title ?? "");
   const [place, setPlace] = useState(editing?.place ?? draft?.place ?? "");
@@ -64,10 +67,29 @@ export default function MemoryForm() {
     editing ? (trips.find((t) => t.memoryIds.includes(editing.id))?.id ?? "none") : (draft?.tripSel ?? "none"),
   );
   const [newTrip, setNewTrip] = useState(draft?.newTrip ?? "");
+  const [autoMarkedCity, setAutoMarkedCity] = useState<string | null>(null);
+
+  // Autocomplete state
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [remotePlaces, setRemotePlaces] = useState<Place[]>([]);
+  const [searchingRemote, setSearchingRemote] = useState(false);
+  const searchWrapperRef = useRef<HTMLDivElement>(null);
+
   const added = useRef<string[]>([]);
   const saved = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const titleTouched = useRef(!!title);
+
+  // Close suggestions when clicking outside
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (searchWrapperRef.current && !searchWrapperRef.current.contains(e.target as Node)) {
+        setShowSuggestions(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, []);
 
   // Autosave draft to store if creating a new memory
   useEffect(() => {
@@ -92,23 +114,71 @@ export default function MemoryForm() {
     });
   }, [editing, lat, lng, title, place, date, type, mood, note, photos, isCore, coverPhoto, tripSel, newTrip]);
 
-  // reverse-geocode a clicked point to suggest a name
+  // Reverse-geocode an initial clicked point if place is empty
   useEffect(() => {
-    if (editing || place) return;
+    if (editing || place || (lat === 0 && lng === 0)) return;
     const c = countryAt(lat, lng);
     const ctrl = new AbortController();
     reverseGeocode(lat, lng, ctrl.signal)
       .then((r) => {
         const p = [r.name, r.country].filter(Boolean).join(", ");
-        if (p) setPlace(p);
+        if (p) {
+          setPlace(p);
+          setAutoMarkedCity(p);
+        }
         if (r.name && !titleTouched.current) setTitle(r.name);
       })
       .catch(() => {
-        if (c) setPlace(c);
+        if (c) {
+          setPlace(c);
+          setAutoMarkedCity(c);
+        }
       });
     return () => ctrl.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Debounced online geocoding when typing in Place field
+  useEffect(() => {
+    if (place.trim().length < 3) {
+      setRemotePlaces([]);
+      setSearchingRemote(false);
+      return;
+    }
+    setSearchingRemote(true);
+    const ctrl = new AbortController();
+    const t = setTimeout(() => {
+      searchPlaces(place, ctrl.signal)
+        .then((res) => setRemotePlaces(res))
+        .catch(() => undefined)
+        .finally(() => setSearchingRemote(false));
+    }, 380);
+    return () => {
+      clearTimeout(t);
+      ctrl.abort();
+    };
+  }, [place]);
+
+  const selectSuggestedCity = (p: Place) => {
+    const formatted = [p.name, p.sub.split(",").pop()?.trim()].filter(Boolean).join(", ");
+    setCoords({ lat: p.lat, lng: p.lng });
+    setPlace(formatted);
+    setAutoMarkedCity(p.name);
+    setShowSuggestions(false);
+
+    if (!titleTouched.current || !title.trim()) {
+      setTitle(p.name);
+      titleTouched.current = true;
+    }
+
+    // Automatically fly 3D globe to this exact city!
+    useStore.getState().flyTo(p.lat, p.lng, 1.25, 1300);
+
+    // Update draft coordinates so ghost pin moves to this city immediately
+    useStore.setState((st) => ({
+      draft: st.draft ? { ...st.draft, lat: p.lat, lng: p.lng } : null,
+    }));
+  };
 
   // remove orphaned uploads if the user cancels
   useEffect(
@@ -134,8 +204,8 @@ export default function MemoryForm() {
     setBusy(false);
   };
 
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const submit = (e?: React.FormEvent, addAnotherCity = false) => {
+    if (e) e.preventDefault();
     if (!title.trim()) return;
     const s = useStore.getState();
     const choice: TripChoice =
@@ -154,32 +224,63 @@ export default function MemoryForm() {
       coverPhoto: coverPhoto || photos[0],
     };
     saved.current = true;
+
     if (editing) {
-      // drop photos the user removed
       editing.photos.filter((p) => !photos.includes(p) && !p.startsWith("sample:")).forEach(forgetPhoto);
       s.updateMemory(editing.id, data, choice);
       s.closeForm();
       s.select(editing.id);
     } else {
       const id = s.addMemory(data, choice);
-      s.closeForm();
-      s.select(id);
-      s.showToast("Pin dropped ✦");
+      if (addAnotherCity) {
+        // Keep form open for next stop in this trip
+        const updatedTrips = useStore.getState().trips;
+        const targetTrip = choice.kind === "new" ? updatedTrips[updatedTrips.length - 1] : updatedTrips.find((t) => t.id === choice.id);
+        if (targetTrip) {
+          setTripSel(targetTrip.id);
+          setNewTrip("");
+        }
+        setTitle("");
+        setPlace("");
+        setNote("");
+        setPhotos([]);
+        setCoverPhoto("");
+        setAutoMarkedCity(null);
+        titleTouched.current = false;
+        saved.current = false;
+        s.showToast(`Saved “${data.title}”! Enter next city ✈️`);
+      } else {
+        s.closeForm();
+        s.select(id);
+        s.showToast("Pin dropped ✦");
+      }
     }
   };
 
   const close = () => useStore.getState().closeForm();
   const color = TYPES[type].color;
 
+  // Local city matches
+  const localMatches = matchLocalCities(place, 6);
+  const seenLocal = new Set(localMatches.map((c) => c.name.toLowerCase()));
+  const extraMatches = remotePlaces.filter((r) => !seenLocal.has(r.name.toLowerCase())).slice(0, 5);
+  const allSuggestions = [...localMatches, ...extraMatches];
+
   return (
     <PanelShell color={color}>
-      <form onSubmit={submit} className="space-y-5">
+      <form onSubmit={(e) => submit(e, false)} className="space-y-5">
         <div className="flex items-start justify-between">
           <div>
             <div className="text-[11px] tracking-[0.28em] uppercase text-white/45">{editing ? "Edit memory" : "New memory"}</div>
             <h2 className="font-display italic text-3xl mt-1">{editing ? "Rewrite the story" : "Drop a pin"}</h2>
-            <div className="text-xs text-white/40 mt-1 tabular-nums">
-              {lat.toFixed(2)}°, {lng.toFixed(2)}° {countryAt(lat, lng) ? "· " + countryAt(lat, lng) : ""}
+            <div className="text-xs text-white/50 mt-1 tabular-nums flex items-center gap-1.5 flex-wrap">
+              <span>{lat.toFixed(2)}°, {lng.toFixed(2)}°</span>
+              {countryAt(lat, lng) && <span>· {countryAt(lat, lng)}</span>}
+              {autoMarkedCity && (
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-medium flex items-center gap-1 border border-emerald-500/30">
+                  <Check size={10} /> Auto-marked on globe
+                </span>
+              )}
             </div>
           </div>
           <button type="button" onClick={close} className="w-9 h-9 grid place-items-center rounded-full hover:bg-white/10 text-white/70" aria-label="Close">
@@ -187,24 +288,81 @@ export default function MemoryForm() {
           </button>
         </div>
 
-        <div>
-          <label className={label}>Title</label>
-          <input
-            autoFocus
-            className={field}
-            placeholder="What was this moment?"
-            value={title}
-            onChange={(e) => {
-              titleTouched.current = true;
-              setTitle(e.target.value);
-            }}
-          />
+        {/* City Autocomplete Field */}
+        <div ref={searchWrapperRef} className="relative">
+          <label className={label}>
+            City / Location <span className="text-[#ffb25b] lowercase tracking-normal">(type name to auto-mark globe)</span>
+          </label>
+          <div className="relative">
+            <input
+              className={field + " pr-9"}
+              placeholder="e.g. Kyoto, Paris, Jaipur, Bali…"
+              value={place}
+              onFocus={() => setShowSuggestions(true)}
+              onChange={(e) => {
+                setPlace(e.target.value);
+                setShowSuggestions(true);
+              }}
+            />
+            <div className="absolute right-3 top-1/2 -translate-y-1/2 text-white/40 pointer-events-none">
+              {searchingRemote ? (
+                <span className="w-3.5 h-3.5 block rounded-full border-2 border-white/20 border-t-[#ffb25b] animate-spin" />
+              ) : (
+                <Search size={14} />
+              )}
+            </div>
+          </div>
+
+          {/* Autocomplete Dropdown */}
+          {showSuggestions && place.trim().length > 0 && (
+            <div className="absolute left-0 right-0 top-full mt-1.5 z-50 max-h-52 overflow-y-auto no-scrollbar rounded-2xl glass-panel bg-[#0d1326]/95 border border-white/20 shadow-2xl p-1.5 backdrop-blur-xl">
+              {allSuggestions.length > 0 ? (
+                allSuggestions.map((p, idx) => (
+                  <button
+                    key={p.name + idx}
+                    type="button"
+                    onClick={() => selectSuggestedCity(p)}
+                    className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left rounded-xl hover:bg-white/10 active:bg-white/15 transition-colors group"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-6 h-6 rounded-lg bg-[#ffb25b]/15 text-[#ffb25b] grid place-items-center shrink-0">
+                        <MapPin size={13} />
+                      </span>
+                      <div className="truncate">
+                        <span className="text-xs font-semibold text-white group-hover:text-[#ffb25b] transition-colors">
+                          {p.name}
+                        </span>
+                        <span className="text-[11px] text-white/45 ml-1.5 truncate">
+                          {p.sub}
+                        </span>
+                      </div>
+                    </div>
+                    <span className="text-[9.5px] tabular-nums text-white/30 shrink-0 font-mono">
+                      {p.lat.toFixed(1)}°, {p.lng.toFixed(1)}°
+                    </span>
+                  </button>
+                ))
+              ) : !searchingRemote ? (
+                <div className="p-3 text-center text-xs text-white/40">
+                  No matching cities found. Keep typing to search global map…
+                </div>
+              ) : null}
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className={label}>Place</label>
-            <input className={field} placeholder="City, Country" value={place} onChange={(e) => setPlace(e.target.value)} />
+            <label className={label}>Title</label>
+            <input
+              className={field}
+              placeholder="Moment title"
+              value={title}
+              onChange={(e) => {
+                titleTouched.current = true;
+                setTitle(e.target.value);
+              }}
+            />
           </div>
           <div>
             <label className={label}>Date</label>
@@ -252,7 +410,7 @@ export default function MemoryForm() {
 
         <div>
           <label className={label}>Note</label>
-          <textarea className={field + " resize-none font-display text-[15px]"} rows={4} placeholder="A few lines you'll want to remember…" value={note} onChange={(e) => setNote(e.target.value)} />
+          <textarea className={field + " resize-none font-display text-[15px]"} rows={3} placeholder="A few lines you'll want to remember…" value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
 
         <div>
@@ -286,7 +444,7 @@ export default function MemoryForm() {
             </button>
           </div>
           <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => e.target.files && addFiles(e.target.files)} />
-          <p className="text-[11px] text-white/35 mt-2">Stored privately in IndexedDB. Click a photo to set as cover.</p>
+          <p className="text-[11px] text-white/35 mt-2">Saved automatically to Supabase. Click a photo to set as cover.</p>
         </div>
 
         <div className="flex items-center justify-between p-3.5 rounded-2xl border border-white/10 bg-white/4">
@@ -318,26 +476,49 @@ export default function MemoryForm() {
             <option value="none">No route — standalone pin</option>
             {trips.map((t) => (
               <option key={t.id} value={t.id}>
-                Add to “{t.name}”
+                Add to “{t.name}” ({t.memoryIds.length} stops)
               </option>
             ))}
-            <option value="new">＋ Start a new trip…</option>
+            <option value="new">＋ Start a new multi-city trip…</option>
           </select>
-          {tripSel === "new" && <input className={field + " mt-2"} placeholder="Trip name (e.g. Autumn in Seoul)" value={newTrip} onChange={(e) => setNewTrip(e.target.value)} />}
-          <p className="text-[11px] text-white/35 mt-2">Stops are connected by date, so the glowing route follows the order you travelled.</p>
+          {tripSel === "new" && (
+            <input
+              className={field + " mt-2"}
+              placeholder="Trip name (e.g. Japan Spring Tour, Summer Eurotrip)"
+              value={newTrip}
+              onChange={(e) => setNewTrip(e.target.value)}
+            />
+          )}
+          <p className="text-[11px] text-white/35 mt-2">
+            Multi-city trips show as one center pin that expands into all stops when clicked!
+          </p>
         </div>
 
-        <div className="flex gap-3 pt-2">
-          <button
-            type="submit"
-            disabled={!title.trim()}
-            className="flex-1 h-11 rounded-full font-semibold text-sm text-[#1a1000] bg-gradient-to-br from-[#ffd08a] to-[#ffb25b] shadow-[0_0_28px_rgba(255,178,91,0.35)] disabled:opacity-40 disabled:shadow-none active:scale-[0.98] transition-all"
-          >
-            {editing ? "Save changes" : "Save memory"}
-          </button>
-          <button type="button" onClick={close} className="h-11 px-5 rounded-full text-sm text-white/70 hover:bg-white/10">
-            Cancel
-          </button>
+        <div className="space-y-2 pt-2">
+          <div className="flex gap-2.5">
+            <button
+              type="submit"
+              disabled={!title.trim()}
+              className="flex-1 h-11 rounded-full font-semibold text-sm text-[#1a1000] bg-gradient-to-br from-[#ffd08a] to-[#ffb25b] shadow-[0_0_28px_rgba(255,178,91,0.35)] disabled:opacity-40 disabled:shadow-none active:scale-[0.98] transition-all"
+            >
+              {editing ? "Save changes" : "Save memory"}
+            </button>
+            <button type="button" onClick={close} className="h-11 px-5 rounded-full text-sm text-white/70 hover:bg-white/10">
+              Cancel
+            </button>
+          </div>
+
+          {!editing && (
+            <button
+              type="button"
+              disabled={!title.trim()}
+              onClick={() => submit(undefined, true)}
+              className="w-full flex items-center justify-center gap-2 h-10 rounded-full text-xs font-medium glass hover:bg-white/15 text-white/90 border border-white/15 active:scale-[0.98] transition-all disabled:opacity-40"
+            >
+              <PlusCircle size={14} className="text-[#ffb25b]" />
+              Save & add another city to this trip
+            </button>
+          )}
         </div>
       </form>
     </PanelShell>

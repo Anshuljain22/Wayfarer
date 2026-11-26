@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Plus, Search, Play, Square, SlidersHorizontal, Sun, Map as MapIcon, BarChart3, RotateCw,
-  Image as ImageIcon, Download, Upload, RefreshCcw, Trash2, MapPin,
+  Image as ImageIcon, Download, Upload, RefreshCcw, Trash2, MapPin, Layers,
 } from "lucide-react";
 import { useStore, playYear, stopPlay, type Prefs } from "../store";
 import { CITIES, searchPlaces, type Place } from "../geo";
@@ -180,6 +180,7 @@ function ModeMenu() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const toggles: { key: keyof Prefs; icon: React.ReactNode; label: string; hint: string }[] = [
+    { key: "clusterTrips", icon: <Layers size={15} />, label: "Group by trips", hint: "One center pin expands on click" },
     { key: "daynight", icon: <Sun size={15} />, label: "Day & night", hint: "Live sunlight, city lights" },
     { key: "scratch", icon: <MapIcon size={15} />, label: "Scratch map", hint: "Visited countries light up" },
     { key: "stats", icon: <BarChart3 size={15} />, label: "Stats overlay", hint: "Countries, distance, longest trip" },

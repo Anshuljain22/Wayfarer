@@ -149,6 +149,69 @@ button {
   box-shadow: 0 0 10px rgba(255, 215, 0, 0.8);
   pointer-events: none;
 }
+
+/* ---------------- trip cluster pins ---------------- */
+.pin-cluster {
+  width: 36px;
+  height: 36px;
+  transform: translate(-50%, -50%);
+}
+.pin-cluster:hover {
+  transform: translate(-50%, -50%) scale(1.22);
+}
+.pin-core-cluster {
+  border: 2px solid #ffb25b !important;
+  background: radial-gradient(circle at 35% 30%, #291b48, #0a0618 75%) !important;
+  box-shadow:
+    0 0 16px rgba(255, 178, 91, 0.75),
+    0 0 32px rgba(255, 178, 91, 0.35),
+    inset 0 0 10px rgba(255, 178, 91, 0.45) !important;
+  font-size: 15px;
+}
+.pin-ring-cluster {
+  border: 2px solid #ffb25b !important;
+  animation: ping 2.2s cubic-bezier(0, 0, 0.2, 1) infinite !important;
+}
+.pin-badge-count {
+  position: absolute;
+  top: -5px;
+  right: -7px;
+  background: #ffb25b;
+  color: #0b1020;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 9999px;
+  border: 1.5px solid #0b1020;
+  box-shadow: 0 0 8px rgba(255, 178, 91, 0.85);
+  pointer-events: none;
+}
+.pin-cluster-label {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 1px !important;
+  background: rgba(11, 16, 32, 0.88) !important;
+  backdrop-filter: blur(10px) !important;
+  padding: 4px 10px !important;
+  border-radius: 9999px !important;
+  border: 1px solid rgba(255, 178, 91, 0.35) !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6) !important;
+  white-space: nowrap !important;
+  pointer-events: none;
+}
+.pin-cluster-label .trip-title {
+  font-weight: 600;
+  color: #ffffff;
+  font-size: 11px;
+}
+.pin-cluster-label .trip-count {
+  font-size: 8.5px;
+  color: #ffb25b;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-weight: 500;
+}
 .pin-ghost .pin-core {
   font-size: 18px;
   color: #fff;

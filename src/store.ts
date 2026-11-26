@@ -28,6 +28,7 @@ export interface Prefs {
   scratch: boolean;
   stats: boolean;
   autorotate: boolean;
+  clusterTrips: boolean;
 }
 
 export interface ToastInfo {
@@ -59,9 +60,11 @@ interface State {
   popover: "search" | "mode" | null;
   authModal: boolean;
   user: any | null;
+  expandedTripId: string | null;
 
   flyTo: (lat: number, lng: number, alt?: number, ms?: number) => void;
   select: (id: string | null) => void;
+  setExpandedTrip: (id: string | null) => void;
   setDraft: (d: Draft | null) => void;
   setPickMode: (v: boolean) => void;
   setPopover: (p: State["popover"]) => void;
@@ -104,7 +107,7 @@ export const useStore = create<State>()(
     (set, get) => ({
       memories: SAMPLE_MEMORIES,
       trips: SAMPLE_TRIPS,
-      prefs: { daynight: true, scratch: false, stats: true, autorotate: true },
+      prefs: { daynight: true, scratch: false, stats: true, autorotate: true, clusterTrips: true },
 
       selectedId: null,
       draft: null,
@@ -120,6 +123,7 @@ export const useStore = create<State>()(
       popover: null,
       authModal: false,
       user: null,
+      expandedTripId: null,
 
       flyTo: (lat, lng, alt = 1.15, ms = 1600) =>
         set((s) => ({ fly: { lat, lng, alt, ms, k: (s.fly?.k ?? 0) + 1 } })),
@@ -129,9 +133,19 @@ export const useStore = create<State>()(
         if (!id) return set({ selectedId: null });
         const m = get().memories.find((x) => x.id === id);
         if (!m) return;
-        set({ selectedId: id, draft: null, editingId: null, pickMode: false, popover: null });
+        const trip = get().trips.find((t) => t.memoryIds.includes(id));
+        set({
+          selectedId: id,
+          draft: null,
+          editingId: null,
+          pickMode: false,
+          popover: null,
+          expandedTripId: trip ? trip.id : get().expandedTripId,
+        });
         get().flyTo(m.lat, m.lng, 1.1, 1500);
       },
+
+      setExpandedTrip: (id) => set({ expandedTripId: id }),
 
       setDraft: (d) => set({ draft: d, selectedId: d ? null : get().selectedId, editingId: null, popover: null }),
       setPickMode: (v) => set({ pickMode: v, popover: null, ...(v ? { selectedId: null, draft: null, editingId: null } : {}) }),

@@ -111,6 +111,33 @@ function buildPin(
   return root;
 }
 
+function buildTripClusterPin(trip: any, count: number, onExpand: () => void) {
+  const root = document.createElement("div");
+  root.className = "pin-root";
+  root.style.setProperty("--c", "#ffb25b");
+
+  const btn = document.createElement("button");
+  btn.className = "pin pin-cluster";
+  btn.setAttribute("aria-label", `${trip.name} (${count} stops)`);
+  btn.innerHTML = `
+    <span class="pin-ring pin-ring-cluster"></span>
+    <span class="pin-core pin-core-cluster">✈️</span>
+    <span class="pin-badge-count">${count}</span>
+  `;
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    onExpand();
+  };
+  root.appendChild(btn);
+
+  const label = document.createElement("div");
+  label.className = "pin-label pin-cluster-label";
+  label.innerHTML = `<span class="trip-title">${trip.name}</span><span class="trip-count">${count} stops · click to expand</span>`;
+  root.appendChild(label);
+
+  return root;
+}
+
 function buildDraft(open: boolean, onConfirm: () => void) {
   const root = document.createElement("div");
   root.className = "pin-root";
@@ -150,6 +177,7 @@ export default function GlobeView() {
   const playing = useStore((s) => s.playing);
   const playIndex = useStore((s) => s.playIndex);
   const fly = useStore((s) => s.fly);
+  const expandedTripId = useStore((s) => s.expandedTripId);
 
   const sorted = useMemo(() => sortMemories(memories), [memories]);
 
@@ -218,6 +246,13 @@ export default function GlobeView() {
         const s = useStore.getState();
         if (d.kind === "draft")
           return buildDraft(d.open, () => useStore.setState((st) => ({ draft: st.draft ? { ...st.draft, open: true } : null })));
+        if (d.kind === "trip-cluster") {
+          return buildTripClusterPin(d.trip, d.count, () => {
+            s.setExpandedTrip(d.trip.id);
+            s.flyTo(d.lat, d.lng, 1.35, 1200);
+            s.showToast(`Expanded “${d.trip.name}” · ${d.count} stops ✈️`);
+          });
+        }
         const list = sortMemories(s.memories);
         const idx = list.findIndex((x) => x.id === d.m.id);
         const hl = s.playing && s.playIndex >= 0 ? list[s.playIndex]?.id : s.selectedId ?? s.editingId;
@@ -241,6 +276,7 @@ export default function GlobeView() {
         } else if (s.selectedId) {
           s.select(null);
         } else {
+          if (s.expandedTripId) s.setExpandedTrip(null);
           s.setDraft({ lat, lng, open: false });
         }
       })
@@ -373,10 +409,55 @@ export default function GlobeView() {
   useEffect(() => {
     const g = gRef.current;
     if (!g) return;
-    const data: any[] = memories.map((m) => ({ kind: "memory", m, lat: m.lat, lng: m.lng }));
-    if (draft) data.push({ kind: "draft", open: draft.open, lat: draft.lat, lng: draft.lng });
+
+    const clusterTrips = prefs.clusterTrips ?? true;
+    const data: any[] = [];
+    const clusteredMemIds = new Set<string>();
+
+    if (clusterTrips) {
+      for (const trip of trips) {
+        if (trip.memoryIds.length < 2) continue;
+
+        const isExpanded =
+          expandedTripId === trip.id ||
+          trip.memoryIds.includes(selectedId ?? "") ||
+          trip.memoryIds.includes(editingId ?? "");
+
+        if (!isExpanded) {
+          const tripMems = trip.memoryIds
+            .map((id) => memories.find((m) => m.id === id))
+            .filter(Boolean) as Memory[];
+
+          if (tripMems.length >= 2) {
+            tripMems.forEach((m) => clusteredMemIds.add(m.id));
+            const avgLat = tripMems.reduce((sum, m) => sum + m.lat, 0) / tripMems.length;
+            const avgLng = tripMems.reduce((sum, m) => sum + m.lng, 0) / tripMems.length;
+
+            data.push({
+              kind: "trip-cluster",
+              trip,
+              count: tripMems.length,
+              lat: avgLat,
+              lng: avgLng,
+            });
+          }
+        }
+      }
+    }
+
+    // Add individual memory pins that are not clustered
+    for (const m of memories) {
+      if (!clusteredMemIds.has(m.id)) {
+        data.push({ kind: "memory", m, lat: m.lat, lng: m.lng });
+      }
+    }
+
+    if (draft) {
+      data.push({ kind: "draft", open: draft.open, lat: draft.lat, lng: draft.lng });
+    }
+
     g.htmlElementsData(data);
-  }, [memories, selectedId, editingId, draft, cutoff, playIndex, playing]);
+  }, [memories, trips, selectedId, editingId, draft, cutoff, playIndex, playing, expandedTripId, prefs.clusterTrips]);
 
   return <div ref={hostRef} className="fixed inset-0 z-0 globe-host" />;
 }
