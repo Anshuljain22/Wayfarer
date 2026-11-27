@@ -2,8 +2,8 @@ import { useMemo } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { X, Pencil, Trash2, ArrowLeft, ArrowRight, MapPin, Route, Star } from "lucide-react";
 import { useStore } from "../store";
-import { tripOf } from "../derive";
-import { countryAt, formatDate, haversineKm } from "../geo";
+import { tripOf, tripDateRange } from "../derive";
+import { countryAt, formatDate, formatDateRange, getDurationDays, haversineKm } from "../geo";
 import { MOODS, TYPES } from "../types";
 import { usePhotoUrl } from "../photos";
 import MemoryForm from "./MemoryForm";
@@ -69,8 +69,15 @@ function Story({ id }: { id: string }) {
           </div>
         </motion.div>
 
-        <motion.div variants={item} className="mt-6 text-[11px] tracking-[0.28em] uppercase text-white/45">
-          {formatDate(m.date)}
+        <motion.div variants={item} className="mt-6 flex items-center gap-2.5 flex-wrap">
+          <span className="text-[11px] tracking-[0.25em] uppercase text-white/50 font-medium">
+            {formatDateRange(m.date, m.endDate)}
+          </span>
+          {m.endDate && m.endDate !== m.date && (
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#ffb25b]/15 text-[#ffb25b] border border-[#ffb25b]/30 font-semibold">
+              {getDurationDays(m.date, m.endDate)} days
+            </span>
+          )}
         </motion.div>
         <motion.h2 variants={item} className="font-display italic text-[34px] sm:text-[40px] leading-[1.05] mt-2 text-white">
           {m.title}
@@ -102,8 +109,15 @@ function Story({ id }: { id: string }) {
 
         {trip && (
           <motion.div variants={item} className="mt-8 pt-5 border-t border-white/10">
-            <div className="flex items-center gap-2 text-[11px] tracking-[0.2em] uppercase text-white/45">
-              <Route size={12} /> {trip.name} · stop {idx + 1} of {trip.memoryIds.length}
+            <div className="flex items-center justify-between text-[11px] tracking-[0.2em] uppercase text-white/45 flex-wrap gap-2">
+              <span className="flex items-center gap-2">
+                <Route size={12} className="text-[#ffb25b]" /> {trip.name} · stop {idx + 1} of {trip.memoryIds.length}
+              </span>
+              {tripDateRange(trip, memories) && (
+                <span className="text-[10px] text-white/40 tracking-normal capitalize font-sans">
+                  {formatDateRange(tripDateRange(trip, memories)!.start, tripDateRange(trip, memories)!.end, false)}
+                </span>
+              )}
             </div>
             <div className="mt-3 flex gap-2">
               {prev ? (

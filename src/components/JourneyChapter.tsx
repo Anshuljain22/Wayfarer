@@ -1,7 +1,7 @@
 import { motion } from "framer-motion";
 import { MapPin, Route, Star, Compass, Pencil, Trash2 } from "lucide-react";
 import { type Memory, MOODS, TYPES } from "../types";
-import { formatDate, formatKm, haversineKm } from "../geo";
+import { formatDate, formatDateRange, formatKm, getDurationDays, haversineKm } from "../geo";
 import { useStore } from "../store";
 import PolaroidCollage from "./PolaroidCollage";
 
@@ -83,9 +83,16 @@ export default function JourneyChapter({
             )}
           </div>
 
-          <span className="text-[11px] tracking-[0.22em] uppercase text-white/45 font-medium">
-            {formatDate(m.date)}
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] tracking-[0.2em] uppercase text-white/50 font-medium">
+              {formatDateRange(m.date, m.endDate)}
+            </span>
+            {m.endDate && m.endDate !== m.date && (
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#ffb25b]/15 text-[#ffb25b] border border-[#ffb25b]/30 font-semibold tracking-normal lowercase">
+                {getDurationDays(m.date, m.endDate)} days
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Title */}

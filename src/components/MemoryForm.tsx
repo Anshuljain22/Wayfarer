@@ -3,7 +3,7 @@ import { X, ImagePlus, Loader2, Star, MapPin, Search, PlusCircle, Check } from "
 import { useStore, type TripChoice } from "../store";
 import { MOODS, TYPES, type MemType, type Mood } from "../types";
 import { forgetPhoto, savePhotoFile, usePhotoUrl } from "../photos";
-import { countryAt, reverseGeocode, matchLocalCities, searchPlaces, type Place } from "../geo";
+import { countryAt, reverseGeocode, matchLocalCities, searchPlaces, type Place, getDurationDays } from "../geo";
 import { PanelShell } from "./PanelShell";
 
 function Thumb({ id, isCover, onSetCover, onRemove }: { id: string; isCover: boolean; onSetCover: () => void; onRemove: () => void }) {
@@ -56,6 +56,8 @@ export default function MemoryForm() {
   const [title, setTitle] = useState(editing?.title ?? draft?.title ?? "");
   const [place, setPlace] = useState(editing?.place ?? draft?.place ?? "");
   const [date, setDate] = useState(editing?.date ?? draft?.date ?? new Date().toISOString().slice(0, 10));
+  const [endDate, setEndDate] = useState(editing?.endDate ?? draft?.endDate ?? "");
+  const [isRange, setIsRange] = useState(Boolean((editing?.endDate && editing.endDate !== editing.date) || (draft?.endDate && draft.endDate !== draft.date)));
   const [type, setType] = useState<MemType>(editing?.type ?? draft?.type ?? "city");
   const [mood, setMood] = useState<Mood>(editing?.mood ?? draft?.mood ?? "joyful");
   const [note, setNote] = useState(editing?.note ?? draft?.note ?? "");
@@ -102,6 +104,7 @@ export default function MemoryForm() {
         title,
         place,
         date,
+        endDate: isRange && endDate && endDate >= date ? endDate : undefined,
         type,
         mood,
         note,
@@ -112,7 +115,7 @@ export default function MemoryForm() {
         newTrip,
       },
     });
-  }, [editing, lat, lng, title, place, date, type, mood, note, photos, isCore, coverPhoto, tripSel, newTrip]);
+  }, [editing, lat, lng, title, place, date, endDate, isRange, type, mood, note, photos, isCore, coverPhoto, tripSel, newTrip]);
 
   // Reverse-geocode an initial clicked point if place is empty
   useEffect(() => {
@@ -210,12 +213,14 @@ export default function MemoryForm() {
     const s = useStore.getState();
     const choice: TripChoice =
       tripSel === "none" ? { kind: "none" } : tripSel === "new" ? { kind: "new", name: newTrip || title } : { kind: "existing", id: tripSel };
+    const finalEndDate = isRange && endDate && endDate >= date ? endDate : undefined;
     const data = {
       title: title.trim(),
       place: place.trim() || undefined,
       lat,
       lng,
       date,
+      endDate: finalEndDate,
       note: note.trim(),
       type,
       mood,
@@ -242,6 +247,8 @@ export default function MemoryForm() {
         }
         setTitle("");
         setPlace("");
+        setEndDate("");
+        setIsRange(false);
         setNote("");
         setPhotos([]);
         setCoverPhoto("");
@@ -351,23 +358,82 @@ export default function MemoryForm() {
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className={label}>Title</label>
+        <div>
+          <label className={label}>Title</label>
+          <input
+            className={field}
+            placeholder="Moment title (e.g. Lost in the bamboo groves)"
+            value={title}
+            onChange={(e) => {
+              titleTouched.current = true;
+              setTitle(e.target.value);
+            }}
+          />
+        </div>
+
+        <div>
+          <div className="flex items-center justify-between mb-2">
+            <label className="text-[10px] tracking-[0.22em] uppercase text-white/45">
+              {isRange ? "Trip Dates (Start – End)" : "Date"}
+            </label>
+            <button
+              type="button"
+              onClick={() => {
+                const next = !isRange;
+                setIsRange(next);
+                if (next && !endDate) setEndDate(date);
+              }}
+              className="text-[11px] text-[#ffb25b] hover:text-[#ffd08a] transition-colors flex items-center gap-1 font-medium cursor-pointer"
+            >
+              {isRange ? "Switch to single day" : "+ Add date range (multi-day trip)"}
+            </button>
+          </div>
+
+          {!isRange ? (
             <input
+              type="date"
               className={field}
-              placeholder="Moment title"
-              value={title}
+              value={date}
               onChange={(e) => {
-                titleTouched.current = true;
-                setTitle(e.target.value);
+                setDate(e.target.value);
+                if (endDate && endDate < e.target.value) setEndDate(e.target.value);
               }}
             />
-          </div>
-          <div>
-            <label className={label}>Date</label>
-            <input type="date" className={field} value={date} onChange={(e) => setDate(e.target.value)} />
-          </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <span className="text-[10px] text-white/50 block mb-1">Start Date</span>
+                <input
+                  type="date"
+                  className={field}
+                  value={date}
+                  onChange={(e) => {
+                    const newStart = e.target.value;
+                    setDate(newStart);
+                    if (endDate && endDate < newStart) {
+                      setEndDate(newStart);
+                    }
+                  }}
+                />
+              </div>
+              <div>
+                <span className="text-[10px] text-white/50 block mb-1">
+                  End Date {endDate && endDate >= date && (
+                    <span className="text-[#ffb25b] font-medium ml-1">
+                      ({getDurationDays(date, endDate)} {getDurationDays(date, endDate) === 1 ? "day" : "days"})
+                    </span>
+                  )}
+                </span>
+                <input
+                  type="date"
+                  min={date}
+                  className={field}
+                  value={endDate || date}
+                  onChange={(e) => setEndDate(e.target.value)}
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         <div>

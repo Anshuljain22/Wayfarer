@@ -2,7 +2,7 @@ import { useRef } from "react";
 import { motion } from "framer-motion";
 import { Star, MapPin, Compass, ChevronLeft, ChevronRight } from "lucide-react";
 import { useStore } from "../store";
-import { formatDate } from "../geo";
+import { formatDate, formatDateRange } from "../geo";
 import { usePhotoUrl } from "../photos";
 import type { Memory } from "../types";
 
@@ -46,7 +46,7 @@ function CoreCard({ memory: m }: { memory: Memory }) {
             <Star size={11} className="fill-[#ffd700]" /> Core Memory
           </span>
           <span className="text-[11px] font-medium tracking-widest text-white/60 uppercase">
-            {formatDate(m.date, false)}
+            {formatDateRange(m.date, m.endDate, false)}
           </span>
         </div>
 

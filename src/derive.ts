@@ -40,6 +40,17 @@ export function tripOf(trips: Trip[], memoryId: string) {
   return trips.find((t) => t.memoryIds.includes(memoryId));
 }
 
+export function tripDateRange(trip: Trip, memories: Memory[]): { start: string; end?: string } | null {
+  const byId = new Map(memories.map((m) => [m.id, m]));
+  const tripMems = trip.memoryIds.map((id) => byId.get(id)).filter(Boolean) as Memory[];
+  if (!tripMems.length) return null;
+  const startDates = tripMems.map((m) => m.date).filter(Boolean).sort();
+  const endDates = tripMems.map((m) => m.endDate || m.date).filter(Boolean).sort();
+  const start = startDates[0];
+  const end = endDates[endDates.length - 1];
+  return { start, end: end !== start ? end : undefined };
+}
+
 export function visitedCountries(memories: Memory[]) {
   const set = new Set<string>();
   memories.forEach((m) => {

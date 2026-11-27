@@ -2,7 +2,7 @@ import { useMemo, useRef } from "react";
 import { useStore, stopPlay } from "../store";
 import { sortMemories } from "../derive";
 import { TYPES } from "../types";
-import { formatDate } from "../geo";
+import { formatDate, formatDateRange } from "../geo";
 
 export default function Timeline() {
   const memories = useStore((s) => s.memories);
@@ -97,7 +97,7 @@ export default function Timeline() {
                     } hidden sm:block`}
                   >
                     {m.title.length > 26 ? m.title.slice(0, 25) + "…" : m.title}
-                    <span className="text-white/40 ml-2">{formatDate(m.date, false)}</span>
+                    <span className="text-white/40 ml-2">{formatDateRange(m.date, m.endDate, false)}</span>
                   </span>
                 </div>
               );

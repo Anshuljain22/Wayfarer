@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import { Sparkles, X, Compass } from "lucide-react";
 import { useStore } from "../store";
-import { formatDate } from "../geo";
+import { formatDate, formatDateRange } from "../geo";
 import { usePhotoUrl } from "../photos";
 
 export default function MemoryOfTheDay() {
@@ -45,7 +45,7 @@ export default function MemoryOfTheDay() {
             {motd.title}
           </div>
           <div className="text-[10px] text-white/40 truncate">
-            {formatDate(motd.date, false)} · {motd.place?.split(",")[0] || "World"}
+            {formatDateRange(motd.date, motd.endDate, false)} · {motd.place?.split(",")[0] || "World"}
           </div>
         </div>
 

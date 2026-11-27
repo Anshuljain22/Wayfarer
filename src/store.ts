@@ -14,6 +14,7 @@ export interface Draft {
   title?: string;
   place?: string;
   date?: string;
+  endDate?: string;
   note?: string;
   type?: Memory["type"];
   mood?: Memory["mood"];

@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, Square, X } from "lucide-react";
 import { useStore, stopPlay } from "../store";
 import { computeStats, sortMemories } from "../derive";
-import { formatDate } from "../geo";
+import { formatDate, formatDateRange } from "../geo";
 import { TYPES } from "../types";
 import { usePhotoUrl } from "../photos";
 
@@ -122,7 +122,7 @@ export function PlaybackCaption() {
             {m ? (
               <>
                 <div className="text-[11px] tracking-[0.3em] uppercase" style={{ color: TYPES[m.type].color }}>
-                  {formatDate(m.date)} · {m.place}
+                  {formatDateRange(m.date, m.endDate)} · {m.place}
                 </div>
                 <div className="font-display italic text-3xl sm:text-5xl mt-2 text-white">{m.title}</div>
                 <p className="mt-3 text-sm text-white/70 line-clamp-2 hidden sm:block">{m.note}</p>

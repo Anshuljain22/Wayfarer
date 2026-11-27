@@ -219,6 +219,52 @@ export function formatKm(km: number) {
 }
 
 export function formatDate(date: string, long = true) {
+  if (!date) return "";
   const d = new Date(date + "T12:00:00");
+  if (isNaN(d.getTime())) return date;
   return d.toLocaleDateString("en-US", long ? { day: "numeric", month: "long", year: "numeric" } : { month: "short", day: "numeric" });
+}
+
+export function getDurationDays(startDate: string, endDate?: string): number {
+  if (!endDate || endDate === startDate) return 1;
+  const d1 = new Date(startDate + "T12:00:00");
+  const d2 = new Date(endDate + "T12:00:00");
+  if (isNaN(d1.getTime()) || isNaN(d2.getTime())) return 1;
+  const diffTime = d2.getTime() - d1.getTime();
+  if (diffTime < 0) return 1;
+  return Math.max(1, Math.round(diffTime / (1000 * 60 * 60 * 24)) + 1);
+}
+
+export function formatDateRange(startDate: string, endDate?: string, long = true): string {
+  if (!startDate) return "";
+  if (!endDate || endDate === startDate) {
+    return formatDate(startDate, long);
+  }
+
+  const d1 = new Date(startDate + "T12:00:00");
+  const d2 = new Date(endDate + "T12:00:00");
+
+  if (isNaN(d1.getTime()) || isNaN(d2.getTime()) || d2 < d1) {
+    return formatDate(startDate, long);
+  }
+
+  const y1 = d1.getFullYear();
+  const y2 = d2.getFullYear();
+  const m1 = d1.toLocaleDateString("en-US", { month: long ? "long" : "short" });
+  const m2 = d2.toLocaleDateString("en-US", { month: long ? "long" : "short" });
+  const day1 = d1.getDate();
+  const day2 = d2.getDate();
+
+  // Same year and same month: "May 12 – 18, 2024" or "May 12–18"
+  if (y1 === y2 && m1 === m2) {
+    return long ? `${m1} ${day1} – ${day2}, ${y1}` : `${m1} ${day1}–${day2}`;
+  }
+
+  // Same year, different months: "May 28 – Jun 4, 2024"
+  if (y1 === y2) {
+    return long ? `${m1} ${day1} – ${m2} ${day2}, ${y1}` : `${m1} ${day1} – ${m2} ${day2}`;
+  }
+
+  // Different years: "Dec 28, 2023 – Jan 4, 2024"
+  return `${m1} ${day1}, ${y1} – ${m2} ${day2}, ${y2}`;
 }
