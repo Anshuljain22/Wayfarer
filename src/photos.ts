@@ -29,7 +29,7 @@ export const delPhoto = (id: string) => tx("readwrite", (s) => s.delete(id)).cat
 export const clearPhotos = () => tx("readwrite", (s) => s.clear()).catch(() => undefined);
 
 // ---------- URL resolving ----------
-const rawSupabaseUrl = (import.meta.env.VITE_SUPABASE_URL || "").trim().replace(/\/rest\/v1\/?$/, "").replace(/\/$/, "");
+const rawSupabaseUrl = (import.meta.env.VITE_SUPABASE_URL || "https://qyamdaqryvfsarakooku.supabase.co").trim().replace(/\/rest\/v1\/?$/, "").replace(/\/$/, "");
 const cache = new Map<string, Promise<string>>();
 
 export function photoUrl(id: string): Promise<string> {

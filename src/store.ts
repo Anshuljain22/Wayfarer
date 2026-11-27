@@ -271,8 +271,29 @@ export const useStore = create<State>()(
         if (!isSupabaseConfigured) return;
         try {
           const cloud = await fetchMemoriesFromCloud();
+          const localMems = get().memories;
+          const localTrips = get().trips;
+
           if (cloud && cloud.memories.length > 0) {
-            set({ memories: cloud.memories, trips: cloud.trips });
+            // Cloud has memories. Merge any local memories that might have been added on this device
+            const cloudIds = new Set(cloud.memories.map((m) => m.id));
+            const unsynced = localMems.filter((m) => !cloudIds.has(m.id));
+
+            if (unsynced.length > 0) {
+              // Upload missing local memories to cloud
+              for (const mem of unsynced) {
+                await saveMemoryToCloud(mem);
+              }
+              const merged = [...cloud.memories, ...unsynced];
+              set({ memories: merged, trips: cloud.trips.length > 0 ? cloud.trips : localTrips });
+            } else {
+              // Device has all cloud memories (or is fresh laptop) -> hydrate from cloud!
+              set({ memories: cloud.memories, trips: cloud.trips });
+            }
+          } else if (localMems.length > 0) {
+            // Cloud is currently empty, but this device (phone) has memories!
+            // Automatically push all local memories from this device to Supabase cloud!
+            await syncLocalMemoriesToCloud(localMems, localTrips);
           }
         } catch (err) {
           console.warn("Cloud sync init notice:", err);

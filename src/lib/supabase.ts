@@ -94,12 +94,16 @@ export async function saveMemoryToCloud(m: Memory, trips?: Trip[]) {
 
     // 3. Save trip groupings in profiles table
     if (trips) {
-      await supabase.from("profiles").upsert({
-        id: "00000000-0000-0000-0000-000000000000",
-        display_name: "Wayfarer Explorer",
-        settings: { tripGroups: trips, updatedAt: new Date().toISOString() },
-        updated_at: new Date().toISOString(),
-      }, { onConflict: "id" });
+      try {
+        await supabase.from("profiles").upsert({
+          id: "00000000-0000-0000-0000-000000000000",
+          display_name: "Wayfarer Explorer",
+          settings: { tripGroups: trips, updatedAt: new Date().toISOString() },
+          updated_at: new Date().toISOString(),
+        }, { onConflict: "id" });
+      } catch (pErr) {
+        console.warn("Profile save notice:", pErr);
+      }
     }
   } catch (err) {
     console.warn("Cloud autosave notice:", err);
@@ -157,12 +161,16 @@ export async function syncLocalMemoriesToCloud(memories: Memory[], trips: Trip[]
   }
 
   // 3. Update profile settings with trip groups
-  await supabase.from("profiles").upsert({
-    id: "00000000-0000-0000-0000-000000000000",
-    display_name: "Wayfarer Explorer",
-    settings: { tripGroups: trips, syncedAt: new Date().toISOString() },
-    updated_at: new Date().toISOString(),
-  }, { onConflict: "id" });
+  try {
+    await supabase.from("profiles").upsert({
+      id: "00000000-0000-0000-0000-000000000000",
+      display_name: "Wayfarer Explorer",
+      settings: { tripGroups: trips, syncedAt: new Date().toISOString() },
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "id" });
+  } catch (pErr) {
+    console.warn("Profile sync notice:", pErr);
+  }
 
   return { success: true, count: memories.length };
 }
