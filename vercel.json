@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/supabase-photos/:path*",
+      "destination": "https://qyamdaqryvfsarakooku.supabase.co/storage/v1/object/public/photos/:path*"
+    }
+  ]
+}

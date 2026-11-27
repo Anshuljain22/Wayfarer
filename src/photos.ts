@@ -30,55 +30,100 @@ export const clearPhotos = () => tx("readwrite", (s) => s.clear()).catch(() => u
 
 // ---------- URL resolving ----------
 const rawSupabaseUrl = (import.meta.env.VITE_SUPABASE_URL || "https://qyamdaqryvfsarakooku.supabase.co").trim().replace(/\/rest\/v1\/?$/, "").replace(/\/$/, "");
-const localBlobs = new Map<string, string>();
-
-export function registerLocalPhotoBlob(id: string, blob: Blob): string {
-  const url = URL.createObjectURL(blob);
-  localBlobs.set(id, url);
-  return url;
-}
-
-export function unregisterLocalPhotoBlob(id: string) {
-  const url = localBlobs.get(id);
-  if (url) {
-    try {
-      URL.revokeObjectURL(url);
-    } catch {
-      // ignore
-    }
-    localBlobs.delete(id);
-  }
-}
+const memoryBlobCache = new Map<string, string>();
+const pendingFetches = new Map<string, Promise<string>>();
 
 export function getPhotoUrlSync(id: string | undefined): string {
   if (!id) return "";
   if (id.startsWith("sample:")) return postcard(id);
   if (id.startsWith("data:") || id.startsWith("http://") || id.startsWith("https://") || id.startsWith("blob:")) return id;
-  if (localBlobs.has(id)) return localBlobs.get(id)!;
+  if (memoryBlobCache.has(id)) return memoryBlobCache.get(id)!;
   const fn = id.endsWith(".jpg") ? id : `${id}.jpg`;
+  if (typeof window !== "undefined" && window.location.hostname.includes("vercel.app")) {
+    return `/supabase-photos/${fn}`;
+  }
   return `${rawSupabaseUrl}/storage/v1/object/public/photos/${fn}`;
 }
 
-export function photoUrl(id: string): Promise<string> {
-  const sync = getPhotoUrlSync(id);
-  if (!id) return Promise.resolve("");
-  if (id.startsWith("sample:") || id.startsWith("data:") || id.startsWith("http://") || id.startsWith("https://") || id.startsWith("blob:")) {
-    return Promise.resolve(sync);
-  }
-  if (localBlobs.has(id)) {
-    return Promise.resolve(localBlobs.get(id)!);
+export async function photoUrl(id: string): Promise<string> {
+  if (!id) return "";
+  if (id.startsWith("sample:")) return postcard(id);
+  if (id.startsWith("data:") || id.startsWith("http://") || id.startsWith("https://") || id.startsWith("blob:")) return id;
+
+  if (memoryBlobCache.has(id)) {
+    return memoryBlobCache.get(id)!;
   }
 
-  // Always resolve to the permanent high-speed CDN URL
-  return Promise.resolve(sync);
+  if (pendingFetches.has(id)) {
+    return pendingFetches.get(id)!;
+  }
+
+  const p = (async () => {
+    try {
+      // 1. Try local IndexedDB first (gives instant load on the user's phone where photos are stored)
+      const blob = await getPhoto(id);
+      if (blob) {
+        const url = URL.createObjectURL(blob);
+        memoryBlobCache.set(id, url);
+        return url;
+      }
+    } catch {
+      // ignore
+    }
+
+    // 2. Return cloud URL (proxied through Vercel same-origin or direct Supabase)
+    const cloudUrl = getPhotoUrlSync(id);
+    return cloudUrl;
+  })();
+
+  pendingFetches.set(id, p);
+  return p;
 }
 
-export function usePhotoUrl(id: string | undefined): string {
-  return getPhotoUrlSync(id);
+export function usePhotoUrl(id: string | undefined) {
+  const [url, setUrl] = useState(() => {
+    if (!id) return "";
+    if (memoryBlobCache.has(id)) return memoryBlobCache.get(id)!;
+    return getPhotoUrlSync(id);
+  });
+
+  useEffect(() => {
+    let alive = true;
+    if (!id) {
+      setUrl("");
+      return;
+    }
+
+    if (memoryBlobCache.has(id)) {
+      setUrl(memoryBlobCache.get(id)!);
+      return;
+    }
+
+    photoUrl(id).then((resolvedUrl) => {
+      if (alive && resolvedUrl) {
+        setUrl(resolvedUrl);
+      }
+    });
+
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+
+  return url;
 }
 
 export function forgetPhoto(id: string) {
-  unregisterLocalPhotoBlob(id);
+  const blobUrl = memoryBlobCache.get(id);
+  if (blobUrl) {
+    try {
+      URL.revokeObjectURL(blobUrl);
+    } catch {
+      // ignore
+    }
+    memoryBlobCache.delete(id);
+  }
+  pendingFetches.delete(id);
   delPhoto(id);
 }
 
@@ -96,7 +141,12 @@ export async function savePhotoFile(file: File): Promise<string> {
   );
   const id = "p_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
   await putPhoto(id, blob);
-  registerLocalPhotoBlob(id, blob);
+  try {
+    const localUrl = URL.createObjectURL(blob);
+    memoryBlobCache.set(id, localUrl);
+  } catch {
+    // ignore
+  }
   return id;
 }
 
