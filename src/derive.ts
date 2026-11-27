@@ -1,6 +1,6 @@
 import type { Memory, Trip } from "./types";
 import { TYPES } from "./types";
-import { countryAt, haversineKm } from "./geo";
+import { countryAt, haversineKm, HOME_COORDINATES } from "./geo";
 
 export function sortMemories(memories: Memory[]) {
   return [...memories].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
@@ -64,16 +64,41 @@ export function computeStats(memories: Memory[], trips: Trip[]) {
   const byId = new Map(memories.map((m) => [m.id, m]));
   let total = 0;
   let longest: { name: string; km: number } | null = null;
+  const processedMemoryIds = new Set<string>();
+
   for (const t of trips) {
+    const tripMems = t.memoryIds.map((id) => byId.get(id)).filter(Boolean) as Memory[];
+    if (!tripMems.length) continue;
+    tripMems.forEach((m) => processedMemoryIds.add(m.id));
+
     let km = 0;
-    for (let i = 0; i < t.memoryIds.length - 1; i++) {
-      const a = byId.get(t.memoryIds[i]);
-      const b = byId.get(t.memoryIds[i + 1]);
-      if (a && b) km += haversineKm(a, b);
+    if (tripMems.length === 1) {
+      // Single-city trip: flight from Home (Raipur) to destination and back
+      km = haversineKm(HOME_COORDINATES, tripMems[0]) * 2;
+    } else {
+      // Multi-stop trip: from Home (Raipur) -> stop 1 -> stop 2 ... -> stop N -> Home (Raipur)
+      km += haversineKm(HOME_COORDINATES, tripMems[0]);
+      for (let i = 0; i < tripMems.length - 1; i++) {
+        km += haversineKm(tripMems[i], tripMems[i + 1]);
+      }
+      km += haversineKm(tripMems[tripMems.length - 1], HOME_COORDINATES);
     }
+
     total += km;
     if (km > 0 && (!longest || km > longest.km)) longest = { name: t.name, km };
   }
+
+  // Standalone memories not assigned to any specific trip (round trip from Home)
+  for (const m of memories) {
+    if (!processedMemoryIds.has(m.id)) {
+      const dist = haversineKm(HOME_COORDINATES, m) * 2;
+      total += dist;
+      if (dist > 0 && (!longest || dist > longest.km)) {
+        longest = { name: m.title, km: dist };
+      }
+    }
+  }
+
   const countries = [...visitedCountries(memories)];
   return { countries, km: total, longest, places: memories.length };
 }

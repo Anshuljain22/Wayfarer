@@ -59,7 +59,13 @@ export function countryAt(lat: number, lng: number): string | null {
   return found;
 }
 
-// ---------- distance ----------
+// ---------- distance & home origin ----------
+// Home coordinates: Raipur, Chhattisgarh, India (used purely for distance calculation, not shown in UI)
+export const HOME_COORDINATES = {
+  lat: 21.2514,
+  lng: 81.6296,
+};
+
 export function haversineKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
   const R = 6371;
   const rad = Math.PI / 180;
@@ -68,6 +74,10 @@ export function haversineKm(a: { lat: number; lng: number }, b: { lat: number; l
   const s =
     Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
+}
+
+export function distanceFromHome(target: { lat: number; lng: number }): number {
+  return haversineKm(HOME_COORDINATES, target);
 }
 
 // ---------- sun ----------
