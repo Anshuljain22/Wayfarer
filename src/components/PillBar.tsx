@@ -214,19 +214,12 @@ function ModeMenu() {
         </button>
       ))}
       <div className="h-px bg-white/10 my-1.5 mx-2" />
-      <div className="grid grid-cols-2 gap-1">
+      <div className="space-y-1">
         <MenuAction icon={<ImageIcon size={14} />} label="Share poster" onClick={act(() => useStore.setState({ poster: true, popover: null }))} />
-        <MenuAction
-          icon={<RefreshCcw size={14} />}
-          label="Sync with Cloud"
-          onClick={act(async () => {
-            useStore.getState().showToast("Syncing with cloud...");
-            await useStore.getState().initCloudSync();
-            useStore.getState().showToast("Cloud sync complete ✦");
-          })}
-        />
-        <MenuAction icon={<Download size={14} />} label="Export JSON" onClick={act(() => useStore.getState().exportData())} />
-        <MenuAction icon={<Upload size={14} />} label="Import JSON" onClick={() => fileRef.current?.click()} />
+        <div className="grid grid-cols-2 gap-1">
+          <MenuAction icon={<Download size={14} />} label="Export JSON" onClick={act(() => useStore.getState().exportData())} />
+          <MenuAction icon={<Upload size={14} />} label="Import JSON" onClick={() => fileRef.current?.click()} />
+        </div>
       </div>
       <MenuAction
         icon={<Trash2 size={14} />}

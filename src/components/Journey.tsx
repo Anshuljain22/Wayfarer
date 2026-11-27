@@ -6,6 +6,7 @@ import JourneyChapter from "./JourneyChapter";
 
 export default function Journey() {
   const memories = useStore((s) => s.memories);
+  const cloudLoaded = useStore((s) => s.cloudLoaded);
   const selectedId = useStore((s) => s.selectedId);
   const sorted = useMemo(() => sortMemories(memories), [memories]);
   const observerRef = useRef<IntersectionObserver | null>(null);
@@ -81,6 +82,20 @@ export default function Journey() {
   }, [selectedId]);
 
   if (!sorted.length) {
+    if (!cloudLoaded) {
+      return (
+        <section id="journey-feed" className="relative z-10 max-w-2xl mx-auto px-4 sm:px-8 py-14">
+          <div className="glass-panel p-8 sm:p-10 rounded-3xl border border-white/15 text-center max-w-md mx-auto shadow-2xl backdrop-blur-xl">
+            <div className="w-12 h-12 rounded-2xl bg-[#ffb25b]/15 text-[#ffb25b] grid place-items-center mx-auto mb-4 border border-[#ffb25b]/30">
+              <Compass size={24} className="animate-spin" style={{ animationDuration: "3s" }} />
+            </div>
+            <h3 className="font-display italic text-2xl text-white">Loading your journey...</h3>
+            <p className="mt-2 text-xs text-white/60">Fetching memories and photos from the cloud.</p>
+          </div>
+        </section>
+      );
+    }
+
     return (
       <section id="journey-feed" className="relative z-10 max-w-2xl mx-auto px-4 sm:px-8 py-14">
         <div className="glass-panel p-8 sm:p-10 rounded-3xl border border-white/15 text-center max-w-md mx-auto shadow-2xl backdrop-blur-xl">

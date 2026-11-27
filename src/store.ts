@@ -43,6 +43,7 @@ let pendingUndo: { memory: Memory; trips: Trip[] } | null = null;
 let finalizeDeleteTimer: ReturnType<typeof setTimeout> | undefined;
 
 interface State {
+  cloudLoaded: boolean;
   memories: Memory[];
   trips: Trip[];
   prefs: Prefs;
@@ -73,9 +74,9 @@ interface State {
   setPref: <K extends keyof Prefs>(k: K, v: Prefs[K]) => void;
   startEdit: (id: string) => void;
   closeForm: () => void;
-  addMemory: (m: Omit<Memory, "id">, trip: TripChoice) => string;
-  updateMemory: (id: string, m: Omit<Memory, "id">, trip: TripChoice) => void;
-  deleteMemory: (id: string) => void;
+  addMemory: (m: Omit<Memory, "id">, trip: TripChoice) => Promise<string>;
+  updateMemory: (id: string, m: Omit<Memory, "id">, trip: TripChoice) => Promise<void>;
+  deleteMemory: (id: string) => Promise<void>;
   undoDelete: () => void;
   toggleCore: (id: string) => void;
   showToast: (msg: string, undoAction?: () => void) => void;
@@ -106,6 +107,7 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined;
 export const useStore = create<State>()(
   persist(
     (set, get) => ({
+      cloudLoaded: false,
       memories: [],
       trips: [],
       prefs: { daynight: true, scratch: false, stats: true, autorotate: true, clusterTrips: true },
@@ -157,7 +159,7 @@ export const useStore = create<State>()(
       startEdit: (id) => set({ editingId: id, draft: null }),
       closeForm: () => set({ draft: null, editingId: null }),
 
-      addMemory: (m, choice) => {
+      addMemory: async (m, choice) => {
         const now = new Date().toISOString();
         const mem: Memory = {
           ...m,
@@ -170,11 +172,12 @@ export const useStore = create<State>()(
         const { memories, trips } = get();
         const nextTrips = place(trips, mem, memories, choice);
         set({ memories: [...memories, mem], trips: nextTrips });
-        saveMemoryToCloud(mem, nextTrips);
+        // Automatically save to Supabase cloud in background
+        saveMemoryToCloud(mem, nextTrips).catch((err) => console.warn("Autosave notice:", err));
         return mem.id;
       },
 
-      updateMemory: (id, m, choice) => {
+      updateMemory: async (id, m, choice) => {
         const { memories, trips } = get();
         const existing = memories.find((x) => x.id === id);
         const now = new Date().toISOString();
@@ -196,10 +199,11 @@ export const useStore = create<State>()(
           : stripped;
         const nextTrips = place(keep, mem, others, choice);
         set({ memories: [...others, mem], trips: nextTrips });
-        saveMemoryToCloud(mem, nextTrips);
+        // Automatically update Supabase cloud in background
+        saveMemoryToCloud(mem, nextTrips).catch((err) => console.warn("Autoupdate notice:", err));
       },
 
-      deleteMemory: (id) => {
+      deleteMemory: async (id) => {
         const { memories, trips } = get();
         const mem = memories.find((m) => m.id === id);
         if (!mem) return;
@@ -227,7 +231,7 @@ export const useStore = create<State>()(
           editingId: null,
         });
 
-        deleteMemoryFromCloud(id);
+        deleteMemoryFromCloud(id).catch((err) => console.warn("Autodelete notice:", err));
         get().showToast(`Deleted “${mem.title}”`, () => get().undoDelete());
       },
 
@@ -268,7 +272,11 @@ export const useStore = create<State>()(
           set({ memories: [], trips: [] });
         }
 
-        if (!isSupabaseConfigured) return;
+        if (!isSupabaseConfigured) {
+          set({ cloudLoaded: true });
+          return;
+        }
+
         try {
           const cloud = await fetchMemoriesFromCloud();
           const localMems = get().memories;
@@ -297,6 +305,8 @@ export const useStore = create<State>()(
           }
         } catch (err) {
           console.warn("Cloud sync init notice:", err);
+        } finally {
+          set({ cloudLoaded: true });
         }
       },
 
@@ -390,4 +400,9 @@ export async function playYear() {
   useStore.getState().flyTo(20, 10, 2.4, 3000);
   await sleep(4200);
   if (token === playToken) useStore.setState({ playing: false, playIndex: -1 });
+}
+
+// Automatically trigger cloud hydration immediately upon module load
+if (typeof window !== "undefined") {
+  useStore.getState().initCloudSync().catch(() => undefined);
 }

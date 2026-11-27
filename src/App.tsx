@@ -11,6 +11,7 @@ import MemoryOfTheDay from "./components/MemoryOfTheDay";
 import AuthDialog from "./components/AuthDialog";
 import { Brand, StatsOverlay, PlaybackCaption, Hints, Lightbox } from "./components/Overlays";
 import { useStore, stopPlay } from "./store";
+import { subscribeToTripsRealtime } from "./lib/supabase";
 import { ChevronDown } from "lucide-react";
 
 function Stars() {
@@ -40,6 +41,7 @@ function Stars() {
 
 function Hero() {
   const memories = useStore((s) => s.memories);
+  const cloudLoaded = useStore((s) => s.cloudLoaded);
   const scrollDown = () => {
     const el = document.getElementById("journey-feed");
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -56,7 +58,9 @@ function Hero() {
         <p className="mt-3 text-sm sm:text-base text-white/70 max-w-md mx-auto leading-relaxed drop-shadow-md">
           {hasMemories
             ? "A travel journal that turns your adventures into a living story. Add memories, photos, and routes across a responsive 3D globe."
-            : "Spin the globe with your mouse, tap anywhere on Earth, or click below to mark your first city."}
+            : !cloudLoaded
+              ? "Connecting to your cloud journal..."
+              : "Spin the globe with your mouse, tap anywhere on Earth, or click below to mark your first city."}
         </p>
 
         <div className="mt-6 flex items-center justify-center gap-3">
@@ -68,6 +72,11 @@ function Hero() {
             >
               Explore the chapters <ChevronDown size={15} className="animate-bounce" />
             </button>
+          ) : !cloudLoaded ? (
+            <div className="flex items-center gap-2.5 px-6 py-3 rounded-full glass text-xs sm:text-sm text-white/75 shadow-lg">
+              <span className="w-3.5 h-3.5 rounded-full border-2 border-white/30 border-t-[#ffb25b] animate-spin" />
+              Loading your journeys...
+            </div>
           ) : (
             <button
               type="button"
@@ -87,6 +96,11 @@ export default function App() {
   useEffect(() => {
     // Seamless cloud hydration on initial load
     useStore.getState().initCloudSync();
+
+    // Subscribe to live Postgres changes across all devices
+    const unsub = subscribeToTripsRealtime(() => {
+      useStore.getState().initCloudSync();
+    });
 
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -114,7 +128,10 @@ export default function App() {
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      unsub();
+    };
   }, []);
 
   return (

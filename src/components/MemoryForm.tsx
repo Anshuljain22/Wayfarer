@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { X, ImagePlus, Loader2, Star, MapPin, Search, PlusCircle, Check } from "lucide-react";
 import { useStore, type TripChoice } from "../store";
 import { MOODS, TYPES, type MemType, type Mood } from "../types";
-import { forgetPhoto, savePhotoFile, usePhotoUrl } from "../photos";
+import { forgetPhoto, savePhotoFile, usePhotoUrl, getPhoto } from "../photos";
+import { uploadPhotoToCloud } from "../lib/supabase";
 import { countryAt, reverseGeocode, matchLocalCities, searchPlaces, type Place, getDurationDays } from "../geo";
 import { PanelShell } from "./PanelShell";
 
@@ -197,7 +198,12 @@ export default function MemoryForm() {
     for (const f of Array.from(files)) {
       if (!f.type.startsWith("image/")) continue;
       try {
-        ids.push(await savePhotoFile(f));
+        const id = await savePhotoFile(f);
+        ids.push(id);
+        // Pre-upload to Supabase Storage in the background immediately
+        getPhoto(id).then((blob) => {
+          if (blob) uploadPhotoToCloud(id, blob);
+        });
       } catch {
         useStore.getState().showToast("Couldn't read " + f.name);
       }
@@ -207,9 +213,10 @@ export default function MemoryForm() {
     setBusy(false);
   };
 
-  const submit = (e?: React.FormEvent, addAnotherCity = false) => {
+  const submit = async (e?: React.FormEvent, addAnotherCity = false) => {
     if (e) e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || busy) return;
+    setBusy(true);
     const s = useStore.getState();
     const choice: TripChoice =
       tripSel === "none" ? { kind: "none" } : tripSel === "new" ? { kind: "new", name: newTrip || title } : { kind: "existing", id: tripSel };
@@ -230,37 +237,42 @@ export default function MemoryForm() {
     };
     saved.current = true;
 
-    if (editing) {
-      editing.photos.filter((p) => !photos.includes(p) && !p.startsWith("sample:")).forEach(forgetPhoto);
-      s.updateMemory(editing.id, data, choice);
-      s.closeForm();
-      s.select(editing.id);
-    } else {
-      const id = s.addMemory(data, choice);
-      if (addAnotherCity) {
-        // Keep form open for next stop in this trip
-        const updatedTrips = useStore.getState().trips;
-        const targetTrip = choice.kind === "new" ? updatedTrips[updatedTrips.length - 1] : updatedTrips.find((t) => t.id === choice.id);
-        if (targetTrip) {
-          setTripSel(targetTrip.id);
-          setNewTrip("");
-        }
-        setTitle("");
-        setPlace("");
-        setEndDate("");
-        setIsRange(false);
-        setNote("");
-        setPhotos([]);
-        setCoverPhoto("");
-        setAutoMarkedCity(null);
-        titleTouched.current = false;
-        saved.current = false;
-        s.showToast(`Saved “${data.title}”! Enter next city ✈️`);
-      } else {
+    try {
+      if (editing) {
+        editing.photos.filter((p) => !photos.includes(p) && !p.startsWith("sample:")).forEach(forgetPhoto);
+        await s.updateMemory(editing.id, data, choice);
         s.closeForm();
-        s.select(id);
-        s.showToast("Pin dropped ✦");
+        s.select(editing.id);
+        s.showToast(`Updated “${data.title}” ✦`);
+      } else {
+        const id = await s.addMemory(data, choice);
+        if (addAnotherCity) {
+          // Keep form open for next stop in this trip
+          const updatedTrips = useStore.getState().trips;
+          const targetTrip = choice.kind === "new" ? updatedTrips[updatedTrips.length - 1] : updatedTrips.find((t) => t.id === choice.id);
+          if (targetTrip) {
+            setTripSel(targetTrip.id);
+            setNewTrip("");
+          }
+          setTitle("");
+          setPlace("");
+          setEndDate("");
+          setIsRange(false);
+          setNote("");
+          setPhotos([]);
+          setCoverPhoto("");
+          setAutoMarkedCity(null);
+          titleTouched.current = false;
+          saved.current = false;
+          s.showToast(`Saved “${data.title}”! Enter next city ✈️`);
+        } else {
+          s.closeForm();
+          s.select(id);
+          s.showToast(`Saved “${data.title}” ✦`);
+        }
       }
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -564,10 +576,19 @@ export default function MemoryForm() {
           <div className="flex gap-2.5">
             <button
               type="submit"
-              disabled={!title.trim()}
-              className="flex-1 h-11 rounded-full font-semibold text-sm text-[#1a1000] bg-gradient-to-br from-[#ffd08a] to-[#ffb25b] shadow-[0_0_28px_rgba(255,178,91,0.35)] disabled:opacity-40 disabled:shadow-none active:scale-[0.98] transition-all"
+              disabled={busy || !title.trim()}
+              className="flex-1 h-11 rounded-full font-semibold text-sm text-[#1a1000] bg-gradient-to-br from-[#ffd08a] to-[#ffb25b] shadow-[0_0_28px_rgba(255,178,91,0.35)] disabled:opacity-40 disabled:shadow-none active:scale-[0.98] transition-all flex items-center justify-center gap-2"
             >
-              {editing ? "Save changes" : "Save memory"}
+              {busy ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" />
+                  Saving...
+                </>
+              ) : editing ? (
+                "Save changes"
+              ) : (
+                "Save memory"
+              )}
             </button>
             <button type="button" onClick={close} className="h-11 px-5 rounded-full text-sm text-white/70 hover:bg-white/10">
               Cancel

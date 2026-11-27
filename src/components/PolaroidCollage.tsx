@@ -15,6 +15,7 @@ interface PolaroidItemProps {
 function PolaroidItem({ id, index, total, caption, rotation, onClick }: PolaroidItemProps) {
   const url = usePhotoUrl(id);
   const [hovered, setHovered] = useState(false);
+  const [hasError, setHasError] = useState(false);
 
   // Stagger overlapping positions
   const offsets = [
@@ -45,16 +46,17 @@ function PolaroidItem({ id, index, total, caption, rotation, onClick }: Polaroid
         }}
       >
         <div className="relative aspect-[4/3] w-full rounded-lg overflow-hidden bg-white/5">
-          {url ? (
+          {url && !hasError ? (
             <img
               src={url}
               alt={caption || "Trip photo"}
               loading="lazy"
+              onError={() => setHasError(true)}
               className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
             />
           ) : (
             <div className="w-full h-full flex items-center justify-center text-white/30">
-              <ImageIcon size={24} className="animate-pulse" />
+              <ImageIcon size={24} className={url ? "" : "animate-pulse"} />
             </div>
           )}
           <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">

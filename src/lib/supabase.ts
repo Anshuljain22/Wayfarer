@@ -228,3 +228,32 @@ export async function fetchMemoriesFromCloud(): Promise<{ memories: Memory[]; tr
     return null;
   }
 }
+
+// ---------- Realtime Subscription for Live Cross-Device Sync ----------
+export function subscribeToTripsRealtime(onUpdate: () => void) {
+  if (!supabase) return () => {};
+
+  try {
+    const channel = supabase
+      .channel("trips_realtime_stream")
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "trips",
+        },
+        () => {
+          onUpdate();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  } catch (err) {
+    console.warn("Realtime subscription notice:", err);
+    return () => {};
+  }
+}
