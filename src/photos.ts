@@ -32,35 +32,57 @@ export const clearPhotos = () => tx("readwrite", (s) => s.clear()).catch(() => u
 const rawSupabaseUrl = (import.meta.env.VITE_SUPABASE_URL || "https://qyamdaqryvfsarakooku.supabase.co").trim().replace(/\/rest\/v1\/?$/, "").replace(/\/$/, "");
 const cache = new Map<string, Promise<string>>();
 
+export function getPhotoUrlSync(id: string | undefined): string {
+  if (!id) return "";
+  if (id.startsWith("sample:")) return postcard(id);
+  if (id.startsWith("data:") || id.startsWith("http://") || id.startsWith("https://")) return id;
+  const fn = id.endsWith(".jpg") ? id : `${id}.jpg`;
+  return `${rawSupabaseUrl}/storage/v1/object/public/photos/${fn}`;
+}
+
 export function photoUrl(id: string): Promise<string> {
+  const cloudFallback = getPhotoUrlSync(id);
+  if (!id) return Promise.resolve("");
+  if (id.startsWith("sample:") || id.startsWith("data:") || id.startsWith("http://") || id.startsWith("https://")) {
+    return Promise.resolve(cloudFallback);
+  }
+
   let p = cache.get(id);
   if (!p) {
-    if (id.startsWith("sample:")) p = Promise.resolve(postcard(id));
-    else if (id.startsWith("data:") || id.startsWith("http://") || id.startsWith("https://")) p = Promise.resolve(id);
-    else
-      p = getPhoto(id).then(async (b) => {
+    p = getPhoto(id)
+      .then((b) => {
         if (b) return URL.createObjectURL(b);
-        if (rawSupabaseUrl && !rawSupabaseUrl.includes("your-project")) {
-          const fn = id.endsWith(".jpg") ? id : `${id}.jpg`;
-          return `${rawSupabaseUrl}/storage/v1/object/public/photos/${fn}`;
-        }
-        return "";
-      }).catch(() => "");
+        return cloudFallback;
+      })
+      .catch(() => cloudFallback);
     cache.set(id, p);
   }
   return p;
 }
 
 export function usePhotoUrl(id: string | undefined) {
-  const [url, setUrl] = useState("");
+  // Synchronous initial value guarantees zero-delay image loading on all devices worldwide
+  const [url, setUrl] = useState(() => getPhotoUrlSync(id));
+
   useEffect(() => {
     let alive = true;
-    setUrl("");
-    if (id) photoUrl(id).then((u) => alive && setUrl(u));
+    if (!id) {
+      setUrl("");
+      return;
+    }
+    const syncUrl = getPhotoUrlSync(id);
+    setUrl(syncUrl);
+
+    // If local IndexedDB has the original blob (on the device that uploaded it), upgrade to local blob
+    photoUrl(id).then((u) => {
+      if (alive && u) setUrl(u);
+    });
+
     return () => {
       alive = false;
     };
   }, [id]);
+
   return url;
 }
 

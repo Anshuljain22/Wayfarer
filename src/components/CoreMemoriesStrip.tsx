@@ -24,13 +24,18 @@ function CoreCard({ memory: m }: { memory: Memory }) {
       className="group relative flex-shrink-0 w-[300px] sm:w-[380px] h-[480px] rounded-3xl overflow-hidden cursor-pointer border border-[#ffd700]/30 hover:border-[#ffd700] shadow-[0_15px_40px_rgba(0,0,0,0.8)] hover:shadow-[0_20px_50px_rgba(255,215,0,0.25)] transition-all bg-[#0a0f24]"
     >
       {/* Background Cover Photo */}
-      <div className="absolute inset-0 bg-cover bg-center transition-transform duration-700 group-hover:scale-105" style={url ? { backgroundImage: `url("${url}")` } : undefined}>
-        {!url && (
-          <div className="w-full h-full bg-gradient-to-br from-[#1b2555] to-[#070b1a] flex items-center justify-center text-white/20">
-            <Star size={48} className="animate-pulse" />
-          </div>
-        )}
-      </div>
+      {url ? (
+        <img
+          src={url}
+          alt={m.title}
+          loading="lazy"
+          className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+        />
+      ) : (
+        <div className="absolute inset-0 bg-gradient-to-br from-[#1b2555] to-[#070b1a] flex items-center justify-center text-white/20">
+          <Star size={48} className="animate-pulse" />
+        </div>
+      )}
 
       {/* Dark Vignette Gradient */}
       <div className="absolute inset-0 bg-gradient-to-t from-[#030614] via-[#050b20]/65 to-black/30 group-hover:via-[#050b20]/50 transition-colors" />

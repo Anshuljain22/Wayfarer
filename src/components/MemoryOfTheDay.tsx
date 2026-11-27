@@ -32,10 +32,9 @@ export default function MemoryOfTheDay() {
     <div className="fixed top-20 right-4 sm:top-6 sm:right-auto sm:left-1/2 sm:-translate-x-1/2 z-20 pointer-events-auto">
       <div className="glass rounded-2xl p-2 sm:p-2.5 pl-3.5 pr-2 flex items-center gap-3 border border-[#ffb25b]/30 shadow-[0_10px_30px_rgba(0,0,0,0.6)] backdrop-blur-xl max-w-sm sm:max-w-md">
         {coverUrl && (
-          <div
-            className="w-9 h-9 rounded-xl bg-cover bg-center shrink-0 border border-white/20"
-            style={{ backgroundImage: `url("${coverUrl}")` }}
-          />
+          <div className="w-9 h-9 rounded-xl overflow-hidden shrink-0 border border-white/20">
+            <img src={coverUrl} alt="" className="w-full h-full object-cover" />
+          </div>
         )}
         <div className="min-w-0 cursor-pointer" onClick={handleClick}>
           <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#ffb25b]">

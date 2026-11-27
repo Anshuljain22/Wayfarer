@@ -11,12 +11,12 @@ function Thumb({ id, isCover, onSetCover, onRemove }: { id: string; isCover: boo
   return (
     <div
       onClick={onSetCover}
-      className={`relative w-16 h-16 rounded-xl bg-white/8 bg-cover bg-center shrink-0 cursor-pointer border transition-all ${
+      className={`relative w-16 h-16 rounded-xl bg-white/8 overflow-hidden shrink-0 cursor-pointer border transition-all ${
         isCover ? "border-[#ffd700] shadow-[0_0_12px_rgba(255,215,0,0.35)]" : "border-white/10 hover:border-white/30"
       }`}
-      style={url ? { backgroundImage: `url("${url}")` } : undefined}
       title={isCover ? "Cover photo" : "Click to set as cover photo"}
     >
+      {url && <img src={url} alt="" className="w-full h-full object-cover" />}
       {isCover && (
         <span className="absolute bottom-1 left-1 bg-black/80 rounded-full px-1.5 py-0.5 text-[8px] font-bold text-[#ffd700] flex items-center gap-0.5 pointer-events-none">
           <Star size={7} className="fill-[#ffd700]" /> Cover
@@ -28,7 +28,7 @@ function Thumb({ id, isCover, onSetCover, onRemove }: { id: string; isCover: boo
           e.stopPropagation();
           onRemove();
         }}
-        className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-black/80 border border-white/20 grid place-items-center hover:bg-rose-500/80 transition-colors"
+        className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/80 border border-white/20 grid place-items-center hover:bg-rose-500/80 transition-colors"
       >
         <X size={10} />
       </button>

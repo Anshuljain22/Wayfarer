@@ -13,10 +13,21 @@ function Photo({ id, className, onClick }: { id: string; className?: string; onC
   const url = usePhotoUrl(id);
   return (
     <button
+      type="button"
       onClick={onClick}
-      className={`bg-white/5 bg-cover bg-center overflow-hidden transition-all hover:brightness-110 ${className}`}
-      style={url ? { backgroundImage: `url("${url}")` } : undefined}
-    />
+      className={`relative bg-white/5 overflow-hidden transition-all hover:brightness-110 group ${className}`}
+    >
+      {url ? (
+        <img
+          src={url}
+          alt=""
+          loading="lazy"
+          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+        />
+      ) : (
+        <div className="w-full h-full bg-white/5 animate-pulse" />
+      )}
+    </button>
   );
 }
 
