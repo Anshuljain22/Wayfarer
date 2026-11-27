@@ -30,64 +30,55 @@ export const clearPhotos = () => tx("readwrite", (s) => s.clear()).catch(() => u
 
 // ---------- URL resolving ----------
 const rawSupabaseUrl = (import.meta.env.VITE_SUPABASE_URL || "https://qyamdaqryvfsarakooku.supabase.co").trim().replace(/\/rest\/v1\/?$/, "").replace(/\/$/, "");
-const cache = new Map<string, Promise<string>>();
+const localBlobs = new Map<string, string>();
+
+export function registerLocalPhotoBlob(id: string, blob: Blob): string {
+  const url = URL.createObjectURL(blob);
+  localBlobs.set(id, url);
+  return url;
+}
+
+export function unregisterLocalPhotoBlob(id: string) {
+  const url = localBlobs.get(id);
+  if (url) {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore
+    }
+    localBlobs.delete(id);
+  }
+}
 
 export function getPhotoUrlSync(id: string | undefined): string {
   if (!id) return "";
   if (id.startsWith("sample:")) return postcard(id);
-  if (id.startsWith("data:") || id.startsWith("http://") || id.startsWith("https://")) return id;
+  if (id.startsWith("data:") || id.startsWith("http://") || id.startsWith("https://") || id.startsWith("blob:")) return id;
+  if (localBlobs.has(id)) return localBlobs.get(id)!;
   const fn = id.endsWith(".jpg") ? id : `${id}.jpg`;
   return `${rawSupabaseUrl}/storage/v1/object/public/photos/${fn}`;
 }
 
 export function photoUrl(id: string): Promise<string> {
-  const cloudFallback = getPhotoUrlSync(id);
+  const sync = getPhotoUrlSync(id);
   if (!id) return Promise.resolve("");
-  if (id.startsWith("sample:") || id.startsWith("data:") || id.startsWith("http://") || id.startsWith("https://")) {
-    return Promise.resolve(cloudFallback);
+  if (id.startsWith("sample:") || id.startsWith("data:") || id.startsWith("http://") || id.startsWith("https://") || id.startsWith("blob:")) {
+    return Promise.resolve(sync);
+  }
+  if (localBlobs.has(id)) {
+    return Promise.resolve(localBlobs.get(id)!);
   }
 
-  let p = cache.get(id);
-  if (!p) {
-    p = getPhoto(id)
-      .then((b) => {
-        if (b) return URL.createObjectURL(b);
-        return cloudFallback;
-      })
-      .catch(() => cloudFallback);
-    cache.set(id, p);
-  }
-  return p;
+  // Always resolve to the permanent high-speed CDN URL
+  return Promise.resolve(sync);
 }
 
-export function usePhotoUrl(id: string | undefined) {
-  // Synchronous initial value guarantees zero-delay image loading on all devices worldwide
-  const [url, setUrl] = useState(() => getPhotoUrlSync(id));
-
-  useEffect(() => {
-    let alive = true;
-    if (!id) {
-      setUrl("");
-      return;
-    }
-    const syncUrl = getPhotoUrlSync(id);
-    setUrl(syncUrl);
-
-    // If local IndexedDB has the original blob (on the device that uploaded it), upgrade to local blob
-    photoUrl(id).then((u) => {
-      if (alive && u) setUrl(u);
-    });
-
-    return () => {
-      alive = false;
-    };
-  }, [id]);
-
-  return url;
+export function usePhotoUrl(id: string | undefined): string {
+  return getPhotoUrlSync(id);
 }
 
 export function forgetPhoto(id: string) {
-  cache.delete(id);
+  unregisterLocalPhotoBlob(id);
   delPhoto(id);
 }
 
@@ -105,6 +96,7 @@ export async function savePhotoFile(file: File): Promise<string> {
   );
   const id = "p_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
   await putPhoto(id, blob);
+  registerLocalPhotoBlob(id, blob);
   return id;
 }
 

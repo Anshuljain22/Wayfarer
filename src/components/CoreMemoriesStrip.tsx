@@ -28,7 +28,8 @@ function CoreCard({ memory: m }: { memory: Memory }) {
         <img
           src={url}
           alt={m.title}
-          loading="lazy"
+          loading="eager"
+          decoding="async"
           className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
         />
       ) : (
