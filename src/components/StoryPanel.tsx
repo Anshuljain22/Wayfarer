@@ -102,7 +102,7 @@ function Story({ id }: { id: string }) {
         {placeGroup && placeGroup.visitCount > 1 && (
           <motion.div variants={item} className="mt-4 flex items-center gap-2 flex-wrap">
             <span className="text-[10px] tracking-[0.18em] uppercase text-white/45 font-medium">
-              Visits ({placeGroup.visitCount}):
+              Visits:
             </span>
             {placeGroup.visits.map((v) => {
               const isCurrent = v.id === m.id;

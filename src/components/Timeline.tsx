@@ -1,6 +1,6 @@
 import { useMemo, useRef } from "react";
 import { useStore, stopPlay } from "../store";
-import { sortMemories, getPlaceVisitsMap } from "../derive";
+import { sortMemories } from "../derive";
 import { TYPES } from "../types";
 import { formatDateRange } from "../geo";
 
@@ -10,7 +10,6 @@ export default function Timeline() {
   const cutoff = useStore((s) => s.cutoff);
   const playIndex = useStore((s) => s.playIndex);
   const sorted = useMemo(() => sortMemories(memories), [memories]);
-  const placeVisits = useMemo(() => getPlaceVisitsMap(memories), [memories]);
   const drag = useRef<{ y: number; scrubbing: boolean; last: string | null } | null>(null);
 
   const groups = useMemo(() => {
@@ -74,8 +73,6 @@ export default function Timeline() {
               const active = i === activeIdx;
               const future = cutoff !== null && i > cutoff;
               const color = TYPES[m.type].color;
-              const pv = placeVisits.get(m.id);
-              const isRepeat = pv && pv.total > 1;
               return (
                 <div
                   key={m.id}
@@ -100,11 +97,6 @@ export default function Timeline() {
                     } hidden sm:block`}
                   >
                     {m.title.length > 26 ? m.title.slice(0, 25) + "…" : m.title}
-                    {isRepeat && (
-                      <span className="ml-1.5 px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-[#ffb25b]/20 text-[#ffb25b] border border-[#ffb25b]/30">
-                        {pv.index + 1}/{pv.total}
-                      </span>
-                    )}
                     <span className="text-white/40 ml-2">{formatDateRange(m.date, m.endDate, false)}</span>
                   </span>
                 </div>
