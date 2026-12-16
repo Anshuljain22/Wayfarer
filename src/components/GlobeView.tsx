@@ -66,7 +66,7 @@ function stopGlobePointerPropagation(el: HTMLElement) {
 
 function buildPin(
   m: Memory,
-  opts: { active: boolean; dim: boolean; subLabel?: string; alwaysShowLabel?: boolean; onClick: () => void; onOrb: (i: number) => void },
+  opts: { active: boolean; dim: boolean; labelText?: string; alwaysShowLabel?: boolean; onClick: () => void; onOrb: (i: number) => void },
 ) {
   const t = TYPES[m.type];
   const root = document.createElement("div");
@@ -87,7 +87,7 @@ function buildPin(
 
   const label = document.createElement("span");
   label.className = "pin-label";
-  label.textContent = opts.subLabel ? `${m.title} · ${opts.subLabel}` : m.title;
+  label.textContent = opts.labelText ?? m.title;
   root.appendChild(label);
 
   if (opts.active && m.photos.length) {
@@ -331,7 +331,7 @@ export default function GlobeView() {
         return buildPin(d.m, {
           active: hl === d.m.id,
           dim: s.cutoff !== null && idx > s.cutoff,
-          subLabel: d.subLabel,
+          labelText: d.labelText,
           alwaysShowLabel: d.alwaysShowLabel,
           onClick: () => s.select(d.m.id),
           onOrb: (i) => useStore.setState({ lightbox: { photos: d.m.photos, index: i } }),
@@ -483,10 +483,10 @@ export default function GlobeView() {
       const expanded = placeGroups.find((pg) => pg.key === activePlaceKey && pg.visitCount > 1);
       if (expanded) {
         const n = expanded.visits.length;
-        const radiusDeg = 1.05;
+        const radiusDeg = 2.2;
         const linkArcs = expanded.visits.map((v, i) => {
-          const angle = n === 2 ? (i === 0 ? Math.PI : 0) : (2 * Math.PI * i) / n;
-          const offsetLat = expanded.lat + Math.sin(angle) * radiusDeg * 0.65;
+          const angle = n === 2 ? (i === 0 ? Math.PI * 0.92 : -Math.PI * 0.08) : (2 * Math.PI * i) / n;
+          const offsetLat = expanded.lat + Math.sin(angle) * radiusDeg * 0.55;
           const offsetLng = expanded.lng + Math.cos(angle) * radiusDeg;
           return {
             startLat: expanded.lat,
@@ -497,12 +497,21 @@ export default function GlobeView() {
             gap: 0,
           };
         });
-        g.arcsData(linkArcs);
+        g.arcStroke(0.1)
+          .arcAltitude(0.004)
+          .arcDashLength(1)
+          .arcDashGap(0)
+          .arcsData(linkArcs);
         return;
       }
     }
     const visible = new Set(sorted.filter((_, i) => cutoff === null || i <= cutoff).map((m) => m.id));
-    g.arcsData(buildArcs(memories, trips, visible));
+    g.arcStroke(0.5)
+      .arcAltitude(null)
+      .arcAltitudeAutoScale(0.42)
+      .arcDashLength(0.5)
+      .arcDashGap(0.22)
+      .arcsData(buildArcs(memories, trips, visible));
   }, [memories, trips, sorted, cutoff, activePlaceKey]);
 
   // ---------- pins ----------
@@ -567,15 +576,15 @@ export default function GlobeView() {
       });
 
       const n = expandedPlace.visits.length;
-      const radiusDeg = 1.05;
+      const radiusDeg = 2.2;
       expandedPlace.visits.forEach((v, i) => {
-        const angle = n === 2 ? (i === 0 ? Math.PI : 0) : (2 * Math.PI * i) / n;
-        const offsetLat = expandedPlace.lat + Math.sin(angle) * radiusDeg * 0.65;
+        const angle = n === 2 ? (i === 0 ? Math.PI * 0.92 : -Math.PI * 0.08) : (2 * Math.PI * i) / n;
+        const offsetLat = expandedPlace.lat + Math.sin(angle) * radiusDeg * 0.55;
         const offsetLng = expandedPlace.lng + Math.cos(angle) * radiusDeg;
         data.push({
           kind: "memory",
           m: v,
-          subLabel: formatDateRange(v.date, v.endDate, false),
+          labelText: formatDateRange(v.date, v.endDate, false),
           alwaysShowLabel: true,
           lat: offsetLat,
           lng: offsetLng,
