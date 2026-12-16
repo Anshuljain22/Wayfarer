@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import GlobeView from "./components/GlobeView";
 import Timeline from "./components/Timeline";
 import PillBar from "./components/PillBar";
@@ -12,7 +12,7 @@ import AuthDialog from "./components/AuthDialog";
 import { Brand, StatsOverlay, PlaybackCaption, Hints, Lightbox } from "./components/Overlays";
 import { useStore, stopPlay } from "./store";
 import { subscribeToTripsRealtime } from "./lib/supabase";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ArrowUp } from "lucide-react";
 
 function Stars() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -52,16 +52,18 @@ function Hero() {
   return (
     <section className="relative min-h-[92vh] sm:min-h-screen flex flex-col justify-end items-center pb-28 sm:pb-32 px-4 pointer-events-none">
       <div className="text-center max-w-xl mx-auto pointer-events-auto">
-        <h1 className="font-display italic text-4xl sm:text-6xl text-white tracking-tight drop-shadow-2xl">
-          {hasMemories ? "Journeys Around Earth" : "Your Travel Journal"}
-        </h1>
-        <p className="mt-3 text-sm sm:text-base text-white/70 max-w-md mx-auto leading-relaxed drop-shadow-md">
-          {hasMemories
-            ? "A travel journal that turns your adventures into a living story. Add memories, photos, and routes across a responsive 3D globe."
-            : !cloudLoaded
-              ? "Connecting to your cloud journal..."
-              : "Spin the globe with your mouse, tap anywhere on Earth, or click below to mark your first city."}
-        </p>
+        {!hasMemories && (
+          <>
+            <h1 className="font-display italic text-4xl sm:text-6xl text-white tracking-tight drop-shadow-2xl">
+              Your Travel Journal
+            </h1>
+            <p className="mt-3 text-sm sm:text-base text-white/70 max-w-md mx-auto leading-relaxed drop-shadow-md">
+              {!cloudLoaded
+                ? "Connecting to your cloud journal..."
+                : "Spin the globe with your mouse, tap anywhere on Earth, or click below to mark your first city."}
+            </p>
+          </>
+        )}
 
         <div className="mt-6 flex items-center justify-center gap-3">
           {hasMemories ? (
@@ -92,6 +94,31 @@ function Hero() {
   );
 }
 
+function ScrollToTopButton() {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setVisible(window.scrollY > 360);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  if (!visible) return null;
+
+  return (
+    <button
+      type="button"
+      onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+      aria-label="Scroll to top"
+      className="fixed z-30 bottom-20 sm:bottom-6 right-4 sm:right-6 flex items-center gap-1.5 px-3.5 py-2.5 rounded-full glass hover:bg-white/15 text-xs font-medium text-white shadow-lg border border-white/15 transition-all active:scale-95"
+    >
+      <ArrowUp size={14} className="text-[#ffb25b]" />
+      <span className="hidden sm:inline">Top</span>
+    </button>
+  );
+}
+
 export default function App() {
   useEffect(() => {
     // Seamless cloud hydration on initial load
@@ -115,6 +142,7 @@ export default function App() {
         if (s.popover) return s.setPopover(null);
         if (s.pickMode) return s.setPickMode(false);
         if (s.draft || s.editingId) return s.closeForm();
+        if (s.activePlaceKey) return s.setActivePlaceKey(null);
         if (s.selectedId) s.select(null);
         return;
       }
@@ -164,6 +192,7 @@ export default function App() {
       <RightPanel />
       <PlaybackCaption />
       <PillBar />
+      <ScrollToTopButton />
       <Hints />
       <Lightbox />
       <PosterDialog />
