@@ -8,6 +8,9 @@ export default function Journey() {
   const memories = useStore((s) => s.memories);
   const cloudLoaded = useStore((s) => s.cloudLoaded);
   const selectedId = useStore((s) => s.selectedId);
+  const editingId = useStore((s) => s.editingId);
+  const draftOpen = useStore((s) => !!s.draft?.open);
+  const panelOpen = !!selectedId || !!editingId || draftOpen;
   const sorted = useMemo(() => sortMemories(memories), [memories]);
   const observerRef = useRef<IntersectionObserver | null>(null);
   const isAutoScrolling = useRef(false);
@@ -119,7 +122,12 @@ export default function Journey() {
   }
 
   return (
-    <section id="journey-feed" className="relative z-10 max-w-2xl mx-auto px-4 sm:px-8 py-12">
+    <section
+      id="journey-feed"
+      className={`relative z-10 max-w-2xl mx-auto px-4 sm:px-8 py-12 transition-opacity duration-300 ${
+        panelOpen ? "opacity-10 pointer-events-none" : "opacity-100"
+      }`}
+    >
       {/* Journey Section Intro */}
       <div className="mb-14 text-center sm:text-left">
         <div className="text-[11px] tracking-[0.3em] uppercase text-[#ffb25b] font-medium">

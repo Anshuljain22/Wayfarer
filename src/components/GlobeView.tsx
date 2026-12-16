@@ -590,6 +590,13 @@ export default function GlobeView() {
           lng: offsetLng,
         });
       });
+    } else if (activeTargetId && !playing) {
+      // When viewing or editing a specific trip, hide all other pins on the globe
+      data.length = 0;
+      const targetMem = memories.find((m) => m.id === activeTargetId);
+      if (targetMem) {
+        data.push({ kind: "memory", m: targetMem, lat: targetMem.lat, lng: targetMem.lng });
+      }
     } else {
       for (const group of placeGroups) {
         if (group.visitCount === 1) {
