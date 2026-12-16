@@ -5,7 +5,7 @@ import {
   Image as ImageIcon, Download, Upload, RefreshCcw, Trash2, MapPin, Layers,
 } from "lucide-react";
 import { useStore, playYear, stopPlay, type Prefs } from "../store";
-import { CITIES, searchPlaces, type Place } from "../geo";
+import { CITIES, formatDateRange, searchPlaces, type Place } from "../geo";
 import { TYPES } from "../types";
 
 function PillButton({
@@ -140,7 +140,13 @@ function SearchPopover() {
       <div className="max-h-[40vh] overflow-y-auto no-scrollbar py-1">
         {!needle && <p className="px-4 py-4 text-xs text-white/45">Type a city to fly there and drop a pin. Results also come from OpenStreetMap.</p>}
         {mine.map((m) => (
-          <Row key={m.id} icon={<span>{TYPES[m.type].glyph}</span>} title={m.title} sub={`Your memory · ${m.place ?? ""}`} onClick={() => useStore.getState().select(m.id)} />
+          <Row
+            key={m.id}
+            icon={<span>{TYPES[m.type].glyph}</span>}
+            title={m.title}
+            sub={`Your memory · ${formatDateRange(m.date, m.endDate, false)}${m.place ? ` · ${m.place}` : ""}`}
+            onClick={() => useStore.getState().select(m.id)}
+          />
         ))}
         {[...local, ...extra].map((p, i) => (
           <Row key={p.name + i} icon={<MapPin size={14} className="text-[#ffb25b]" />} title={p.name} sub={p.sub} onClick={() => pickPlace(p)} />

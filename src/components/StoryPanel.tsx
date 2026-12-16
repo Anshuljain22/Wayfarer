@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { X, Pencil, Trash2, ArrowLeft, ArrowRight, MapPin, Route, Star } from "lucide-react";
 import { useStore } from "../store";
-import { tripOf, tripDateRange } from "../derive";
+import { tripOf, tripDateRange, getPlaceVisitsMap } from "../derive";
 import { countryAt, formatDate, formatDateRange, getDurationDays, haversineKm } from "../geo";
 import { MOODS, TYPES } from "../types";
 import { usePhotoUrl } from "../photos";
@@ -42,7 +42,9 @@ function Story({ id }: { id: string }) {
   const m = memories.find((x) => x.id === id);
   const trip = m ? tripOf(trips, m.id) : undefined;
   const byId = useMemo(() => new Map(memories.map((x) => [x.id, x])), [memories]);
+  const placeVisits = useMemo(() => getPlaceVisitsMap(memories), [memories]);
   if (!m) return null;
+  const placeGroup = placeVisits.get(m.id)?.group;
   const t = TYPES[m.type];
   const mood = MOODS[m.mood];
   const idx = trip ? trip.memoryIds.indexOf(m.id) : -1;
@@ -96,6 +98,31 @@ function Story({ id }: { id: string }) {
         <motion.div variants={item} className="mt-2 flex items-center gap-1.5 text-sm text-white/55">
           <MapPin size={13} /> {m.place || country || `${m.lat.toFixed(2)}°, ${m.lng.toFixed(2)}°`}
         </motion.div>
+
+        {placeGroup && placeGroup.visitCount > 1 && (
+          <motion.div variants={item} className="mt-4 flex items-center gap-2 flex-wrap">
+            <span className="text-[10px] tracking-[0.18em] uppercase text-white/45 font-medium">
+              Visits ({placeGroup.visitCount}):
+            </span>
+            {placeGroup.visits.map((v) => {
+              const isCurrent = v.id === m.id;
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => useStore.getState().select(v.id)}
+                  className={`text-[11px] px-2.5 py-1 rounded-full border transition-all ${
+                    isCurrent
+                      ? "bg-[#ffb25b]/20 text-[#ffd08a] border-[#ffb25b]/60 font-semibold"
+                      : "bg-white/5 text-white/70 border-white/15 hover:bg-white/12 hover:text-white"
+                  }`}
+                >
+                  {formatDateRange(v.date, v.endDate, false)}
+                </button>
+              );
+            })}
+          </motion.div>
+        )}
 
         {m.photos.length > 0 && (
           <motion.div variants={item} className="mt-6 grid grid-cols-6 gap-2">

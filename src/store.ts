@@ -72,10 +72,12 @@ interface State {
   authModal: boolean;
   user: AuthUserSummary | null;
   expandedTripId: string | null;
+  activePlaceKey: string | null;
 
   flyTo: (lat: number, lng: number, alt?: number, ms?: number) => void;
   select: (id: string | null) => void;
   setExpandedTrip: (id: string | null) => void;
+  setActivePlaceKey: (key: string | null) => void;
   setDraft: (d: Draft | null) => void;
   setPickMode: (v: boolean) => void;
   setPopover: (p: State["popover"]) => void;
@@ -136,6 +138,7 @@ export const useStore = create<State>()(
       authModal: false,
       user: null,
       expandedTripId: null,
+      activePlaceKey: null,
 
       flyTo: (lat, lng, alt = 1.15, ms = 1600) =>
         set((s) => ({ fly: { lat, lng, alt, ms, k: (s.fly?.k ?? 0) + 1 } })),
@@ -152,15 +155,17 @@ export const useStore = create<State>()(
           editingId: null,
           pickMode: false,
           popover: null,
+          activePlaceKey: null,
           expandedTripId: trip ? trip.id : get().expandedTripId,
         });
         get().flyTo(m.lat, m.lng, 1.1, 1500);
       },
 
       setExpandedTrip: (id) => set({ expandedTripId: id }),
+      setActivePlaceKey: (key) => set({ activePlaceKey: key }),
 
-      setDraft: (d) => set({ draft: d, selectedId: d ? null : get().selectedId, editingId: null, popover: null }),
-      setPickMode: (v) => set({ pickMode: v, popover: null, ...(v ? { selectedId: null, draft: null, editingId: null } : {}) }),
+      setDraft: (d) => set({ draft: d, selectedId: d ? null : get().selectedId, editingId: null, popover: null, activePlaceKey: null }),
+      setPickMode: (v) => set({ pickMode: v, popover: null, activePlaceKey: null, ...(v ? { selectedId: null, draft: null, editingId: null } : {}) }),
       setPopover: (p) => set({ popover: p, ...(p ? { pickMode: false } : {}) }),
       setAuthModal: (open) => set({ authModal: open }),
       setPref: (k, v) => set((s) => ({ prefs: { ...s.prefs, [k]: v } })),

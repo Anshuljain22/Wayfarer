@@ -5,8 +5,8 @@ import { geoEquirectangular, geoPath } from "d3-geo";
 import dayUrl from "../assets/earth-day.jpg";
 import nightUrl from "../assets/earth-night.jpg";
 import { useStore } from "../store";
-import { buildArcs, sortMemories, visitedCountries } from "../derive";
-import { countries, latLngToVec, sunPosition } from "../geo";
+import { buildArcs, groupMemoriesByPlace, sortMemories, visitedCountries, type PlaceGroup } from "../derive";
+import { countries, formatDateRange, latLngToVec, sunPosition } from "../geo";
 import { photoUrl } from "../photos";
 import { TYPES, type Memory } from "../types";
 
@@ -138,6 +138,100 @@ function buildTripClusterPin(trip: any, count: number, onExpand: () => void) {
   return root;
 }
 
+function buildPlaceClusterPin(
+  group: PlaceGroup,
+  opts: {
+    active: boolean;
+    dim: boolean;
+    onToggle: () => void;
+    onSelectVisit: (id: string) => void;
+    onClose: () => void;
+  },
+) {
+  const latest = group.visits[group.visits.length - 1];
+  const t = TYPES[latest.type];
+  const root = document.createElement("div");
+  root.className = "pin-root";
+  root.style.setProperty("--c", t.color);
+
+  const hasCore = group.visits.some((v) => v.isCore);
+  const btn = document.createElement("button");
+  btn.className =
+    "pin" +
+    (opts.active ? " pin-active" : "") +
+    (opts.dim ? " pin-dim" : "") +
+    (hasCore ? " pin-core-memory" : "");
+  btn.setAttribute("aria-label", `${group.label} (${group.visitCount} visits)`);
+
+  const ring = document.createElement("span");
+  ring.className = `pin-ring${hasCore ? " pin-ring-gold" : ""}`;
+  const core = document.createElement("span");
+  core.className = `pin-core${hasCore ? " pin-core-gold" : ""}`;
+  core.textContent = t.glyph;
+  const badge = document.createElement("span");
+  badge.className = "pin-badge-count";
+  badge.textContent = String(group.visitCount);
+
+  btn.append(ring, core, badge);
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    opts.onToggle();
+  };
+  root.appendChild(btn);
+
+  if (!opts.active) {
+    const label = document.createElement("span");
+    label.className = "pin-label";
+    label.textContent = `${group.label} · ${group.visitCount} visits`;
+    root.appendChild(label);
+  } else {
+    const pop = document.createElement("div");
+    pop.className = "place-visits-popover";
+    pop.onclick = (e) => e.stopPropagation();
+
+    const header = document.createElement("div");
+    header.className = "place-visits-header";
+    const titleSpan = document.createElement("span");
+    titleSpan.textContent = `${group.label} (${group.visitCount} trips)`;
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "place-visits-close";
+    closeBtn.textContent = "✕";
+    closeBtn.onclick = (e) => {
+      e.stopPropagation();
+      opts.onClose();
+    };
+    header.append(titleSpan, closeBtn);
+    pop.appendChild(header);
+
+    // Show newest visits first for quick access
+    [...group.visits].reverse().forEach((v) => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "place-visit-item";
+
+      const left = document.createElement("span");
+      left.className = "place-visit-title";
+      left.textContent = `${TYPES[v.type].glyph} ${v.title}`;
+
+      const right = document.createElement("span");
+      right.className = "place-visit-date";
+      right.textContent = formatDateRange(v.date, v.endDate, false);
+
+      item.append(left, right);
+      item.onclick = (e) => {
+        e.stopPropagation();
+        opts.onSelectVisit(v.id);
+      };
+      pop.appendChild(item);
+    });
+
+    root.appendChild(pop);
+  }
+
+  return root;
+}
+
 function buildDraft(open: boolean, onConfirm: () => void) {
   const root = document.createElement("div");
   root.className = "pin-root";
@@ -178,6 +272,7 @@ export default function GlobeView() {
   const playIndex = useStore((s) => s.playIndex);
   const fly = useStore((s) => s.fly);
   const expandedTripId = useStore((s) => s.expandedTripId);
+  const activePlaceKey = useStore((s) => s.activePlaceKey);
 
   const sorted = useMemo(() => sortMemories(memories), [memories]);
 
@@ -256,6 +351,28 @@ export default function GlobeView() {
             s.showToast(`Opened “${d.trip.name}” · ${d.count} stops ✈️`);
           });
         }
+        if (d.kind === "place-cluster") {
+          const group: PlaceGroup = d.group;
+          const isOpen = s.activePlaceKey === group.key;
+          const list = sortMemories(s.memories);
+          const allFuture =
+            s.cutoff !== null &&
+            group.visits.every((v) => list.findIndex((x) => x.id === v.id) > s.cutoff!);
+          return buildPlaceClusterPin(group, {
+            active: isOpen,
+            dim: allFuture,
+            onToggle: () => {
+              if (s.activePlaceKey === group.key) {
+                s.setActivePlaceKey(null);
+              } else {
+                s.setActivePlaceKey(group.key);
+                s.flyTo(group.lat, group.lng, 0.9, 1200);
+              }
+            },
+            onSelectVisit: (id) => s.select(id),
+            onClose: () => s.setActivePlaceKey(null),
+          });
+        }
         const list = sortMemories(s.memories);
         const idx = list.findIndex((x) => x.id === d.m.id);
         const hl = s.playing && s.playIndex >= 0 ? list[s.playIndex]?.id : s.selectedId ?? s.editingId;
@@ -278,6 +395,8 @@ export default function GlobeView() {
           return;
         } else if (s.selectedId) {
           s.select(null);
+        } else if (s.activePlaceKey) {
+          s.setActivePlaceKey(null);
         } else {
           if (s.expandedTripId) s.setExpandedTrip(null);
           s.setDraft({ lat, lng, open: false });
@@ -448,10 +567,25 @@ export default function GlobeView() {
       }
     }
 
-    // Add individual memory pins that are not clustered
-    for (const m of memories) {
-      if (!clusteredMemIds.has(m.id)) {
+    // Group unclustered memories by place so repeat visits render a single globe tag
+    const unclustered = memories.filter((m) => !clusteredMemIds.has(m.id));
+    const placeGroups = groupMemoriesByPlace(unclustered);
+    const activeTargetId =
+      playing && playIndex >= 0 ? sorted[playIndex]?.id : selectedId ?? editingId;
+
+    for (const group of placeGroups) {
+      if (group.visitCount === 1) {
+        const m = group.visits[0];
         data.push({ kind: "memory", m, lat: m.lat, lng: m.lng });
+      } else {
+        const activeVisit = activeTargetId
+          ? group.visits.find((v) => v.id === activeTargetId)
+          : undefined;
+        if (activeVisit) {
+          data.push({ kind: "memory", m: activeVisit, lat: group.lat, lng: group.lng });
+        } else {
+          data.push({ kind: "place-cluster", group, lat: group.lat, lng: group.lng });
+        }
       }
     }
 
@@ -460,7 +594,7 @@ export default function GlobeView() {
     }
 
     g.htmlElementsData(data);
-  }, [memories, trips, selectedId, editingId, draft, cutoff, playIndex, playing, expandedTripId, prefs.clusterTrips]);
+  }, [memories, trips, selectedId, editingId, draft, cutoff, playIndex, playing, expandedTripId, activePlaceKey, prefs.clusterTrips, sorted]);
 
   return <div ref={hostRef} className="fixed inset-0 z-0 globe-host pointer-events-auto cursor-grab active:cursor-grabbing" />;
 }
