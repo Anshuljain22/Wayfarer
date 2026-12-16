@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import type { Memory, Trip } from "../types";
+import type { Memory, Trip, WishlistPlace } from "../types";
 import { getPhoto } from "../photos";
 
 const rawUrl = (import.meta.env.VITE_SUPABASE_URL || "https://qyamdaqryvfsarakooku.supabase.co").trim();
@@ -132,13 +132,18 @@ export async function saveMemoryToCloud(m: Memory, trips?: Trip[]) {
       console.warn("Trips upsert notice:", tripsError.message);
     }
 
-    // 3. Save trip groupings in profiles table
+    // 3. Save trip groupings in profiles table (preserving existing settings like wishlist)
     if (trips) {
       try {
+        const { data: existing } = await supabase
+          .from("profiles")
+          .select("settings")
+          .eq("id", user.id)
+          .maybeSingle();
         await supabase.from("profiles").upsert({
           id: user.id,
           display_name: "Wayfarer Explorer",
-          settings: { tripGroups: trips, updatedAt: new Date().toISOString() },
+          settings: { ...(existing?.settings || {}), tripGroups: trips, updatedAt: new Date().toISOString() },
           updated_at: new Date().toISOString(),
         }, { onConflict: "id" });
       } catch (pErr) {
@@ -208,12 +213,17 @@ export async function syncLocalMemoriesToCloud(memories: Memory[], trips: Trip[]
     throw tripsError;
   }
 
-  // 3. Update profile settings with trip groups
+  // 3. Update profile settings with trip groups (preserving wishlist)
   try {
+    const { data: existing } = await supabase
+      .from("profiles")
+      .select("settings")
+      .eq("id", user.id)
+      .maybeSingle();
     await supabase.from("profiles").upsert({
       id: user.id,
       display_name: "Wayfarer Explorer",
-      settings: { tripGroups: trips, syncedAt: new Date().toISOString() },
+      settings: { ...(existing?.settings || {}), tripGroups: trips, syncedAt: new Date().toISOString() },
       updated_at: new Date().toISOString(),
     }, { onConflict: "id" });
   } catch (pErr) {
@@ -223,8 +233,29 @@ export async function syncLocalMemoriesToCloud(memories: Memory[], trips: Trip[]
   return { success: true, count: memories.length };
 }
 
+export async function saveWishlistToCloud(wishlist: WishlistPlace[]) {
+  if (!supabase) return;
+  try {
+    const user = await getAuthenticatedUser();
+    if (!user) return;
+    const { data: existing } = await supabase
+      .from("profiles")
+      .select("settings")
+      .eq("id", user.id)
+      .maybeSingle();
+    await supabase.from("profiles").upsert({
+      id: user.id,
+      display_name: "Wayfarer Explorer",
+      settings: { ...(existing?.settings || {}), wishlist, updatedAt: new Date().toISOString() },
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "id" });
+  } catch (err) {
+    console.warn("Wishlist cloud save notice:", err);
+  }
+}
+
 // ---------- Fetch All Memories From Cloud ----------
-export async function fetchMemoriesFromCloud(): Promise<{ memories: Memory[]; trips: Trip[] } | null> {
+export async function fetchMemoriesFromCloud(): Promise<{ memories: Memory[]; trips: Trip[]; wishlist: WishlistPlace[] } | null> {
   if (!supabase) return null;
 
   try {
@@ -261,9 +292,10 @@ export async function fetchMemoriesFromCloud(): Promise<{ memories: Memory[]; tr
       updatedAt: r.updated_at,
     }));
 
-    // Fetch profile for trip groupings only when authenticated as owner
+    // Fetch profile for trip groupings & wishlist only when authenticated as owner
     const user = await getAuthenticatedUser();
     let trips: Trip[] = [];
+    let wishlist: WishlistPlace[] = [];
     if (user) {
       const { data: profile } = await supabase
         .from("profiles")
@@ -271,9 +303,10 @@ export async function fetchMemoriesFromCloud(): Promise<{ memories: Memory[]; tr
         .eq("id", user.id)
         .maybeSingle();
       trips = profile?.settings?.tripGroups || [];
+      wishlist = profile?.settings?.wishlist || [];
     }
 
-    return { memories, trips };
+    return { memories, trips, wishlist };
   } catch (err) {
     console.warn("Fetch cloud memories error:", err);
     return null;

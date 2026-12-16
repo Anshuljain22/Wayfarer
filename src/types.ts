@@ -26,6 +26,17 @@ export interface Trip {
   memoryIds: string[]; // ordered; routes connect consecutive ids
 }
 
+export interface WishlistPlace {
+  id: string;
+  name: string;
+  country?: string;
+  lat: number;
+  lng: number;
+  note?: string;
+  target?: string;
+  createdAt: string;
+}
+
 export const TYPES: Record<MemType, { label: string; color: string; glyph: string }> = {
   city: { label: "City", color: "#8ab4ff", glyph: "🏙️" },
   food: { label: "Food", color: "#ffb25b", glyph: "🍜" },

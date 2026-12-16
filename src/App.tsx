@@ -3,6 +3,7 @@ import GlobeView from "./components/GlobeView";
 import Timeline from "./components/Timeline";
 import PillBar from "./components/PillBar";
 import RightPanel from "./components/StoryPanel";
+import WishlistPanel from "./components/WishlistPanel";
 import PosterDialog from "./components/PosterDialog";
 import Journey from "./components/Journey";
 import CoreMemoriesStrip from "./components/CoreMemoriesStrip";
@@ -142,6 +143,7 @@ export default function App() {
         if (s.popover) return s.setPopover(null);
         if (s.pickMode) return s.setPickMode(false);
         if (s.draft || s.editingId) return s.closeForm();
+        if (s.wishlistOpen) return s.setWishlistOpen(false);
         if (s.activePlaceKey) return s.setActivePlaceKey(null);
         if (s.selectedId) s.select(null);
         return;
@@ -190,6 +192,7 @@ export default function App() {
 
       {/* Floating HUD Elements */}
       <RightPanel />
+      <WishlistPanel />
       <PlaybackCaption />
       <PillBar />
       <ScrollToTopButton />

@@ -10,7 +10,8 @@ export default function Journey() {
   const selectedId = useStore((s) => s.selectedId);
   const editingId = useStore((s) => s.editingId);
   const draftOpen = useStore((s) => !!s.draft?.open);
-  const panelOpen = !!selectedId || !!editingId || draftOpen;
+  const wishlistOpen = useStore((s) => s.wishlistOpen);
+  const panelOpen = !!selectedId || !!editingId || draftOpen || wishlistOpen;
   const sorted = useMemo(() => sortMemories(memories), [memories]);
   const observerRef = useRef<IntersectionObserver | null>(null);
   const isAutoScrolling = useRef(false);

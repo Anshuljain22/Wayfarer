@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Plus, Search, Play, Square, SlidersHorizontal, Sun, Map as MapIcon, BarChart3, RotateCw,
-  Image as ImageIcon, Download, Upload, RefreshCcw, Trash2, MapPin, Layers,
+  Image as ImageIcon, Download, Upload, RefreshCcw, Trash2, MapPin, Layers, Bookmark,
 } from "lucide-react";
 import { useStore, playYear, stopPlay, type Prefs } from "../store";
 import { CITIES, formatDateRange, searchPlaces, type Place } from "../geo";
@@ -32,8 +32,10 @@ export default function PillBar() {
   const popover = useStore((s) => s.popover);
   const pickMode = useStore((s) => s.pickMode);
   const playing = useStore((s) => s.playing);
+  const wishlistOpen = useStore((s) => s.wishlistOpen);
   const setPopover = useStore((s) => s.setPopover);
   const setPickMode = useStore((s) => s.setPickMode);
+  const setWishlistOpen = useStore((s) => s.setWishlistOpen);
 
   return (
     <div className="fixed bottom-5 sm:bottom-7 inset-x-0 z-30 flex flex-col items-center pointer-events-none px-3">
@@ -67,6 +69,12 @@ export default function PillBar() {
         ) : (
           <PillButton icon={<Play size={15} fill="currentColor" />} label="Play my year" onClick={playYear} />
         )}
+        <PillButton
+          icon={<Bookmark size={15} />}
+          label="Bucket List"
+          active={wishlistOpen}
+          onClick={() => setWishlistOpen(!wishlistOpen)}
+        />
         <PillButton
           icon={<SlidersHorizontal size={16} />}
           label="Mode"

@@ -9,7 +9,7 @@ import { useStore } from "../store";
 import { buildArcs, groupMemoriesByPlace, sortMemories, visitedCountries, type PlaceGroup } from "../derive";
 import { countries, formatDateRange, latLngToVec, sunPosition } from "../geo";
 import { photoUrl } from "../photos";
-import { TYPES, type Memory } from "../types";
+import { TYPES, type Memory, type WishlistPlace } from "../types";
 
 const VERT = /* glsl */ `
 varying vec2 vUv; varying vec3 vN; varying vec3 vV;
@@ -248,6 +248,8 @@ export default function GlobeView() {
   const fly = useStore((s) => s.fly);
   const expandedTripId = useStore((s) => s.expandedTripId);
   const activePlaceKey = useStore((s) => s.activePlaceKey);
+  const wishlist = useStore((s) => s.wishlist);
+  const wishlistOpen = useStore((s) => s.wishlistOpen);
 
   const sorted = useMemo(() => sortMemories(memories), [memories]);
 
@@ -333,7 +335,27 @@ export default function GlobeView() {
         }
         if (d.kind === "place-cluster") {
           const group: PlaceGroup = d.group;
-          const list = sortMemories(s.memories);
+          if (d.kind === "wishlist") {
+          const w: WishlistPlace = d.w;
+          const root = document.createElement("div");
+          root.className = "pin-root pin-root-show-label";
+          root.style.setProperty("--c", "#a78bfa");
+          const btn = document.createElement("button");
+          btn.className = "pin";
+          btn.setAttribute("aria-label", w.name);
+          btn.innerHTML = `<span class="pin-ring"></span><span class="pin-core">✦</span>`;
+          stopGlobePointerPropagation(btn);
+          btn.onclick = (e) => {
+            e.stopPropagation();
+            s.flyTo(w.lat, w.lng, 0.9, 1200);
+          };
+          const label = document.createElement("span");
+          label.className = "pin-label";
+          label.textContent = w.target ? `${w.name} · ${w.target}` : w.name;
+          root.append(btn, label);
+          return root;
+        }
+        const list = sortMemories(s.memories);
           const allFuture =
             s.cutoff !== null &&
             group.visits.every((v) => list.findIndex((x) => x.id === v.id) > s.cutoff!);
@@ -349,6 +371,26 @@ export default function GlobeView() {
               }
             },
           });
+        }
+        if (d.kind === "wishlist") {
+          const w: WishlistPlace = d.w;
+          const root = document.createElement("div");
+          root.className = "pin-root pin-root-show-label";
+          root.style.setProperty("--c", "#a78bfa");
+          const btn = document.createElement("button");
+          btn.className = "pin";
+          btn.setAttribute("aria-label", w.name);
+          btn.innerHTML = `<span class="pin-ring"></span><span class="pin-core">✦</span>`;
+          stopGlobePointerPropagation(btn);
+          btn.onclick = (e) => {
+            e.stopPropagation();
+            s.flyTo(w.lat, w.lng, 0.9, 1200);
+          };
+          const label = document.createElement("span");
+          label.className = "pin-label";
+          label.textContent = w.target ? `${w.name} · ${w.target}` : w.name;
+          root.append(btn, label);
+          return root;
         }
         const list = sortMemories(s.memories);
         const idx = list.findIndex((x) => x.id === d.m.id);
@@ -455,7 +497,7 @@ export default function GlobeView() {
   }, [memories]);
 
   // ---------- prefs / panel & scroll offset ----------
-  const panelOpen = !!selectedId || !!draft?.open || !!editingId;
+  const panelOpen = !!selectedId || !!draft?.open || !!editingId || wishlistOpen;
   useEffect(() => {
     target.current.daynight = prefs.daynight ? 1 : 0;
     target.current.scratch = prefs.scratch ? 1 : 0;
@@ -589,7 +631,13 @@ export default function GlobeView() {
       ? placeGroups.find((g) => g.key === activePlaceKey && g.visitCount > 1)
       : undefined;
 
-    if (expandedPlace) {
+    if (wishlistOpen) {
+      // When Bucket List is toggled open, show only wishlisted future places on the globe
+      data.length = 0;
+      for (const w of wishlist) {
+        data.push({ kind: "wishlist", w, lat: w.lat, lng: w.lng });
+      }
+    } else if (expandedPlace) {
       // Hide all other pins, keep one center place pin, and link its date-separated visits around it
       data.length = 0;
       data.push({
@@ -645,7 +693,7 @@ export default function GlobeView() {
     }
 
     g.htmlElementsData(data);
-  }, [memories, trips, selectedId, editingId, draft, cutoff, playIndex, playing, expandedTripId, activePlaceKey, prefs.clusterTrips, sorted]);
+  }, [memories, trips, selectedId, editingId, draft, cutoff, playIndex, playing, expandedTripId, activePlaceKey, wishlist, wishlistOpen, prefs.clusterTrips, sorted]);
 
   return <div ref={hostRef} className="fixed inset-0 z-0 globe-host pointer-events-auto cursor-grab active:cursor-grabbing" />;
 }

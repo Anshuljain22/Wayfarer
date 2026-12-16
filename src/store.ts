@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { Memory, Trip } from "./types";
+import type { Memory, Trip, WishlistPlace } from "./types";
 import { SAMPLE_MEMORIES, SAMPLE_TRIPS } from "./sample";
 import { sortMemories } from "./derive";
 import { blobToDataUrl, clearPhotos, dataUrlToBlob, forgetPhoto, getPhoto, putPhoto } from "./photos";
@@ -9,6 +9,7 @@ import {
   deleteMemoryFromCloud,
   fetchMemoriesFromCloud,
   syncLocalMemoriesToCloud,
+  saveWishlistToCloud,
   getAuthenticatedUser,
   onAuthStateChange,
   isSupabaseConfigured,
@@ -55,6 +56,7 @@ interface State {
   cloudLoaded: boolean;
   memories: Memory[];
   trips: Trip[];
+  wishlist: WishlistPlace[];
   prefs: Prefs;
 
   selectedId: string | null;
@@ -70,6 +72,7 @@ interface State {
   toast: ToastInfo | null;
   popover: "search" | "mode" | null;
   authModal: boolean;
+  wishlistOpen: boolean;
   user: AuthUserSummary | null;
   expandedTripId: string | null;
   activePlaceKey: string | null;
@@ -84,6 +87,9 @@ interface State {
   setPickMode: (v: boolean) => void;
   setPopover: (p: State["popover"]) => void;
   setAuthModal: (open: boolean) => void;
+  setWishlistOpen: (open: boolean) => void;
+  addWishlistPlace: (p: Omit<WishlistPlace, "id" | "createdAt">) => void;
+  removeWishlistPlace: (id: string) => void;
   setPref: <K extends keyof Prefs>(k: K, v: Prefs[K]) => void;
   startEdit: (id: string) => void;
   closeForm: () => void;
@@ -123,6 +129,7 @@ export const useStore = create<State>()(
       cloudLoaded: false,
       memories: [],
       trips: [],
+      wishlist: [],
       prefs: { daynight: true, scratch: false, stats: true, autorotate: true, clusterTrips: true },
 
       selectedId: null,
@@ -138,6 +145,7 @@ export const useStore = create<State>()(
       toast: null,
       popover: null,
       authModal: false,
+      wishlistOpen: false,
       user: null,
       expandedTripId: null,
       activePlaceKey: null,
@@ -159,6 +167,7 @@ export const useStore = create<State>()(
           pickMode: false,
           popover: null,
           activePlaceKey: null,
+          wishlistOpen: false,
           expandedTripId: trip ? trip.id : get().expandedTripId,
         });
         get().flyTo(m.lat, m.lng, 1.1, 1500);
@@ -172,6 +181,24 @@ export const useStore = create<State>()(
       setPickMode: (v) => set({ pickMode: v, popover: null, activePlaceKey: null, ...(v ? { selectedId: null, draft: null, editingId: null } : {}) }),
       setPopover: (p) => set({ popover: p, ...(p ? { pickMode: false } : {}) }),
       setAuthModal: (open) => set({ authModal: open }),
+      setWishlistOpen: (open) =>
+        set((s) => ({
+          wishlistOpen: open,
+          ...(open ? { selectedId: null, draft: null, editingId: null, popover: null, pickMode: false, activePlaceKey: null } : {}),
+        })),
+      addWishlistPlace: (p) => {
+        const next: WishlistPlace = { ...p, id: "w" + uid(), createdAt: new Date().toISOString() };
+        const updated = [next, ...get().wishlist];
+        set({ wishlist: updated });
+        saveWishlistToCloud(updated);
+        get().flyTo(next.lat, next.lng, 1.1, 1300);
+        get().showToast(`Added ${next.name} to Bucket List`);
+      },
+      removeWishlistPlace: (id) => {
+        const updated = get().wishlist.filter((w) => w.id !== id);
+        set({ wishlist: updated });
+        saveWishlistToCloud(updated);
+      },
       setPref: (k, v) => set((s) => ({ prefs: { ...s.prefs, [k]: v } })),
 
       startEdit: (id) => set({ editingId: id, draft: null }),
@@ -314,9 +341,17 @@ export const useStore = create<State>()(
                   await saveMemoryToCloud(mem);
                 }
                 const merged = [...cloud.memories, ...unsynced];
-                set({ memories: merged, trips: cloud.trips.length > 0 ? cloud.trips : localTrips });
+                set({
+                  memories: merged,
+                  trips: cloud.trips.length > 0 ? cloud.trips : localTrips,
+                  wishlist: cloud.wishlist.length > 0 ? cloud.wishlist : get().wishlist,
+                });
               } else {
-                set({ memories: cloud.memories, trips: cloud.trips.length > 0 ? cloud.trips : localTrips });
+                set({
+                  memories: cloud.memories,
+                  trips: cloud.trips.length > 0 ? cloud.trips : localTrips,
+                  wishlist: cloud.wishlist.length > 0 ? cloud.wishlist : get().wishlist,
+                });
               }
             } else {
               // Public visitor: hydrate public showcase memories (read-only)
@@ -388,7 +423,7 @@ export const useStore = create<State>()(
     }),
     {
       name: "wayfarer-journal-v2",
-      partialize: (s) => ({ memories: s.memories, trips: s.trips, prefs: s.prefs, draft: s.draft }),
+      partialize: (s) => ({ memories: s.memories, trips: s.trips, wishlist: s.wishlist, prefs: s.prefs, draft: s.draft }),
     },
   ),
 );
