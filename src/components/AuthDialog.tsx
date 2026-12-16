@@ -6,7 +6,6 @@ import {
   syncLocalMemoriesToCloud,
   fetchMemoriesFromCloud,
   signInWithEmail,
-  signUpWithEmail,
   signOutFromCloud,
 } from "../lib/supabase";
 import { useStore } from "../store";
@@ -19,7 +18,6 @@ export default function AuthDialog() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [syncing, setSyncing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -38,21 +36,11 @@ export default function AuthDialog() {
     setErrorMsg(null);
     setSuccessMsg(null);
     try {
-      if (mode === "signin") {
-        const signedIn = await signInWithEmail(email.trim(), password);
-        useStore.setState({ user: signedIn });
-        await useStore.getState().initCloudSync();
-        setSuccessMsg(`Signed in as ${signedIn.email || "owner"}. Cloud writes enabled.`);
-        useStore.getState().showToast("Owner signed in");
-      } else {
-        const created = await signUpWithEmail(email.trim(), password);
-        if (created) {
-          useStore.setState({ user: created });
-          setSuccessMsg("Owner account created! Check your email if confirmation is enabled.");
-        } else {
-          setSuccessMsg("Check your email to confirm your account, then sign in.");
-        }
-      }
+      const signedIn = await signInWithEmail(email.trim(), password);
+      useStore.setState({ user: signedIn });
+      await useStore.getState().initCloudSync();
+      setSuccessMsg(`Signed in as ${signedIn.email || "owner"}. Cloud writes enabled.`);
+      useStore.getState().showToast("Owner signed in");
       setPassword("");
     } catch (err: any) {
       setErrorMsg(err.message || "Authentication failed");
@@ -177,18 +165,8 @@ export default function AuthDialog() {
               <div className="flex items-center justify-between text-xs text-white/70">
                 <span className="flex items-center gap-1.5 font-medium text-white/90">
                   <Lock size={13} className="text-[#ffb25b]" />
-                  {mode === "signin" ? "Owner Sign In" : "Create Owner Account"}
+                  Owner Sign In
                 </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode(mode === "signin" ? "signup" : "signin");
-                    setErrorMsg(null);
-                  }}
-                  className="text-[#ffb25b] hover:underline"
-                >
-                  {mode === "signin" ? "Need an account?" : "Already have an account?"}
-                </button>
               </div>
               <input
                 type="email"
@@ -213,7 +191,7 @@ export default function AuthDialog() {
                 className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#ffb25b] to-[#ff7e40] text-black font-semibold text-xs transition-all shadow-lg active:scale-95 disabled:opacity-50"
               >
                 <LogIn size={15} />
-                {syncing ? "Authenticating..." : mode === "signin" ? "Sign In as Owner" : "Create Owner Account"}
+                {syncing ? "Authenticating..." : "Sign In as Owner"}
               </button>
             </form>
           ) : (

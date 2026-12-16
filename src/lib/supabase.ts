@@ -42,13 +42,6 @@ export async function signInWithEmail(email: string, password: string): Promise<
   return { id: data.user.id, email: data.user.email };
 }
 
-export async function signUpWithEmail(email: string, password: string): Promise<AuthUserSummary | null> {
-  if (!supabase) throw new Error("Supabase is not configured.");
-  const { data, error } = await supabase.auth.signUp({ email, password });
-  if (error) throw error;
-  return data.user ? { id: data.user.id, email: data.user.email } : null;
-}
-
 export async function signOutFromCloud(): Promise<void> {
   if (!supabase) return;
   const { error } = await supabase.auth.signOut();
