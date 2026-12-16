@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { geoEquirectangular, geoPath } from "d3-geo";
 import dayUrl from "../assets/earth-day.jpg";
 import nightUrl from "../assets/earth-night.jpg";
+import topoUrl from "../assets/topo.png";
 import { useStore } from "../store";
 import { buildArcs, groupMemoriesByPlace, sortMemories, visitedCountries, type PlaceGroup } from "../derive";
 import { countries, formatDateRange, latLngToVec, sunPosition } from "../geo";
@@ -21,13 +22,14 @@ void main(){
 }`;
 
 const FRAG = /* glsl */ `
-uniform sampler2D dayTex; uniform sampler2D nightTex; uniform sampler2D maskTex;
+uniform sampler2D dayTex; uniform sampler2D nightTex; uniform sampler2D maskTex; uniform sampler2D topoTex;
 uniform vec3 uSun; uniform float uDayNight; uniform float uScratch;
 varying vec2 vUv; varying vec3 vN; varying vec3 vV;
 void main(){
   vec3 day = texture2D(dayTex, vUv).rgb;
   vec3 night = texture2D(nightTex, vUv).rgb;
   vec3 m = texture2D(maskTex, vUv).rgb;
+  float h = texture2D(topoTex, vUv).r;
   float luma = dot(day, vec3(.299,.587,.114));
 
   // scratch map: unvisited countries stay dark, visited ones glow in colour
@@ -37,23 +39,41 @@ void main(){
   sc += vec3(1.0,0.72,0.38) * m.g * 0.55;
   day = mix(day, sc, uScratch);
 
+  // Subtle terrain relief shading from topo heightmap
+  vec2 texel = vec2(1.0 / 2048.0, 1.0 / 1024.0);
+  float hx = texture2D(topoTex, vUv + vec2(texel.x, 0.0)).r - h;
+  float hy = texture2D(topoTex, vUv + vec2(0.0, texel.y)).r - h;
   vec3 N = normalize(vN);
-  float d = dot(N, normalize(uSun));
-  float lit = mix(1.0, smoothstep(-0.10, 0.20, d), uDayNight);
+  vec3 up = abs(N.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+  vec3 T = normalize(cross(up, N));
+  vec3 B = cross(N, T);
+  vec3 reliefN = normalize(N - (T * hx + B * hy) * 5.5);
 
-  vec3 dayCol = day * vec3(0.95, 0.96, 1.0);
+  vec3 S = normalize(uSun);
+  vec3 V = normalize(vV);
+  float d = dot(N, S);
+  float dRelief = dot(reliefN, S);
+  float lit = mix(1.0, smoothstep(-0.10, 0.22, d), uDayNight);
+  float reliefShade = mix(1.0, 0.88 + 0.24 * clamp(dRelief * 0.5 + 0.5, 0.0, 1.0), smoothstep(0.02, 0.12, h));
+
+  // Ocean specular sheen (water has near-zero topo height and higher blue channel)
+  float isWater = (1.0 - smoothstep(0.01, 0.06, h)) * smoothstep(0.02, 0.15, day.b - day.r * 0.6);
+  vec3 H = normalize(S + V);
+  float spec = pow(max(dot(N, H), 0.0), 42.0) * isWater * lit * 0.28 * (1.0 - uScratch * 0.8);
+
+  vec3 dayCol = day * vec3(0.97, 0.98, 1.02) * reliefShade + vec3(0.85, 0.92, 1.0) * spec;
   vec3 nightBase = day * vec3(0.05, 0.08, 0.16);
-  vec3 lights = night * vec3(1.6, 1.15, 0.72) * (1.0 - 0.35 * uScratch);
+  vec3 lights = night * vec3(1.65, 1.18, 0.74) * (1.0 - 0.35 * uScratch);
   float lightsAmt = mix(0.22, 1.0 - lit, uDayNight);
   vec3 nightCol = nightBase + lights * lightsAmt;
   vec3 col = mix(nightCol, dayCol, lit);
   if (uDayNight < 0.5) col += lights * 0.12;
 
-  // warm twilight band + atmosphere rim
+  // warm twilight band + crisp atmosphere rim
   float tw = exp(-pow(d / 0.13, 2.0));
   col += vec3(0.95, 0.38, 0.16) * tw * 0.12 * uDayNight * (1.0 - uScratch * 0.6);
-  float rim = pow(1.0 - max(dot(N, normalize(vV)), 0.0), 3.0);
-  col += vec3(0.18, 0.38, 0.95) * rim * 0.32;
+  float rim = pow(1.0 - max(dot(N, V), 0.0), 3.4);
+  col += vec3(0.22, 0.44, 0.98) * rim * 0.36;
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -239,9 +259,13 @@ export default function GlobeView() {
     gRef.current = g;
 
     const loader = new THREE.TextureLoader();
+    const maxAniso = Math.min(g.renderer()?.capabilities?.getMaxAnisotropy?.() || 8, 16);
+    g.renderer()?.setPixelRatio?.(Math.min(window.devicePixelRatio || 1, 2));
+
     const dayTex = loader.load(dayUrl);
     const nightTex = loader.load(nightUrl);
-    dayTex.anisotropy = nightTex.anisotropy = 8;
+    const topoTex = loader.load(topoUrl);
+    dayTex.anisotropy = nightTex.anisotropy = topoTex.anisotropy = maxAniso;
 
     const canvas = document.createElement("canvas");
     canvas.width = 2048;
@@ -255,6 +279,7 @@ export default function GlobeView() {
         dayTex: { value: dayTex },
         nightTex: { value: nightTex },
         maskTex: { value: maskTex },
+        topoTex: { value: topoTex },
         uSun: { value: new THREE.Vector3(...sun) },
         uDayNight: { value: 1 },
         uScratch: { value: 0 },
