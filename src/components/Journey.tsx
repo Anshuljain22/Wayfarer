@@ -41,6 +41,7 @@ export default function Journey() {
             if (!chapterId) return;
             const targetMemory = sorted.find((m) => m.id === chapterId);
             if (targetMemory) {
+              useStore.getState().setScrollActiveId(targetMemory.id);
               // Fly globe to focus the chapter on scroll without covering the feed
               useStore
                 .getState()
@@ -67,7 +68,17 @@ export default function Journey() {
       if (el) observer.observe(el);
     });
 
-    return () => observer.disconnect();
+    const onScrollTopReset = () => {
+      if (window.scrollY < 180 && useStore.getState().scrollActiveId) {
+        useStore.getState().setScrollActiveId(null);
+      }
+    };
+    window.addEventListener("scroll", onScrollTopReset, { passive: true });
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", onScrollTopReset);
+    };
   }, [sorted]);
 
   // Scroll to chapter when selected from timeline dot or globe click

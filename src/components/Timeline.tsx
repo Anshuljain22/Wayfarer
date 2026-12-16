@@ -7,6 +7,8 @@ import { formatDateRange } from "../geo";
 export default function Timeline() {
   const memories = useStore((s) => s.memories);
   const selectedId = useStore((s) => s.selectedId);
+  const editingId = useStore((s) => s.editingId);
+  const scrollActiveId = useStore((s) => s.scrollActiveId);
   const cutoff = useStore((s) => s.cutoff);
   const playIndex = useStore((s) => s.playIndex);
   const sorted = useMemo(() => sortMemories(memories), [memories]);
@@ -28,7 +30,12 @@ export default function Timeline() {
   const idAt = (x: number, y: number) =>
     (document.elementFromPoint(x, y)?.closest("[data-mid]") as HTMLElement | null)?.dataset.mid ?? null;
 
-  const activeIdx = cutoff !== null && cutoff >= 0 ? cutoff : playIndex >= 0 ? playIndex : sorted.findIndex((m) => m.id === selectedId);
+  const activeIdx =
+    cutoff !== null && cutoff >= 0
+      ? cutoff
+      : playIndex >= 0
+        ? playIndex
+        : sorted.findIndex((m) => m.id === (selectedId ?? editingId ?? scrollActiveId));
 
   return (
     <nav
@@ -66,9 +73,29 @@ export default function Timeline() {
     >
       <div className="relative pl-4">
         <div className="absolute left-[5px] top-2 bottom-2 w-px bg-gradient-to-b from-transparent via-white/25 to-transparent" />
-        {groups.map((g) => (
+        {groups.map((g) => {
+          const yearHasActive = g.items.some(({ i }) => i === activeIdx);
+          const activeColor = yearHasActive && activeIdx >= 0 ? TYPES[sorted[activeIdx].type].color : "#ffb25b";
+          return (
           <div key={g.year} className="mb-1">
-            <div className="text-[10px] tracking-[0.25em] text-white/40 font-medium pl-3 py-1.5">{g.year}</div>
+            <div
+              className={`text-[10px] tracking-[0.25em] font-semibold pl-3 py-1.5 transition-all duration-300 flex items-center gap-1.5 ${
+                yearHasActive ? "text-[#ffd08a] scale-105 origin-left" : "text-white/40 font-medium"
+              }`}
+              style={
+                yearHasActive
+                  ? { textShadow: `0 0 12px ${activeColor}, 0 0 24px ${activeColor}88` }
+                  : undefined
+              }
+            >
+              {yearHasActive && (
+                <span
+                  className="w-1.5 h-1.5 rounded-full animate-pulse"
+                  style={{ background: activeColor, boxShadow: `0 0 8px ${activeColor}` }}
+                />
+              )}
+              {g.year}
+            </div>
             {g.items.map(({ m, i }) => {
               const active = i === activeIdx;
               const future = cutoff !== null && i > cutoff;
@@ -80,30 +107,38 @@ export default function Timeline() {
                   className="group relative flex items-center h-[22px] cursor-pointer"
                   style={{ opacity: future ? 0.25 : 1 }}
                 >
+                  {active && (
+                    <span
+                      className="absolute -left-[20px] w-5 h-5 rounded-full animate-ping pointer-events-none opacity-50"
+                      style={{ background: color }}
+                    />
+                  )}
                   <span
                     className="absolute -left-[14px] rounded-full transition-all duration-300"
                     style={{
-                      width: active ? 12 : 7,
-                      height: active ? 12 : 7,
-                      marginLeft: active ? -2.5 : 0,
+                      width: active ? 13 : 7,
+                      height: active ? 13 : 7,
+                      marginLeft: active ? -3 : 0,
                       background: active ? color : "#0a0f24",
                       border: `1.5px solid ${color}`,
-                      boxShadow: active ? `0 0 14px ${color}, 0 0 28px ${color}` : `0 0 6px ${color}66`,
+                      boxShadow: active ? `0 0 16px ${color}, 0 0 32px ${color}` : `0 0 6px ${color}66`,
                     }}
                   />
                   <span
                     className={`pl-3 text-[11px] whitespace-nowrap transition-all duration-200 pointer-events-none ${
-                      active ? "opacity-100 text-white" : "opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 text-white/80"
+                      active ? "opacity-100 text-white font-medium" : "opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 text-white/80"
                     } hidden sm:block`}
+                    style={active ? { textShadow: `0 0 10px ${color}88` } : undefined}
                   >
                     {m.title.length > 26 ? m.title.slice(0, 25) + "…" : m.title}
-                    <span className="text-white/40 ml-2">{formatDateRange(m.date, m.endDate, false)}</span>
+                    <span className="text-white/45 ml-2">{formatDateRange(m.date, m.endDate, false)}</span>
                   </span>
                 </div>
               );
             })}
           </div>
-        ))}
+          );
+        })}
       </div>
     </nav>
   );
