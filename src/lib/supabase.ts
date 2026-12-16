@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Memory, Trip } from "../types";
-import { getPhoto, putPhoto } from "../photos";
+import { getPhoto } from "../photos";
 
 const rawUrl = (import.meta.env.VITE_SUPABASE_URL || "https://qyamdaqryvfsarakooku.supabase.co").trim();
 export const supabaseUrl = rawUrl.replace(/\/rest\/v1\/?$/, "").replace(/\/$/, "");
@@ -16,11 +16,53 @@ export const isSupabaseConfigured = Boolean(
 export const supabase = isSupabaseConfigured
   ? createClient(supabaseUrl, supabaseAnonKey, {
       auth: {
-        persistSession: false,
-        autoRefreshToken: false,
+        persistSession: true,
+        autoRefreshToken: true,
       },
     })
   : null;
+
+export interface AuthUserSummary {
+  id: string;
+  email?: string;
+}
+
+export async function getAuthenticatedUser(): Promise<AuthUserSummary | null> {
+  if (!supabase) return null;
+  const { data } = await supabase.auth.getSession();
+  const user = data.session?.user;
+  return user ? { id: user.id, email: user.email } : null;
+}
+
+export async function signInWithEmail(email: string, password: string): Promise<AuthUserSummary> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) throw error;
+  if (!data.user) throw new Error("Sign in did not return a user session.");
+  return { id: data.user.id, email: data.user.email };
+}
+
+export async function signUpWithEmail(email: string, password: string): Promise<AuthUserSummary | null> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+  const { data, error } = await supabase.auth.signUp({ email, password });
+  if (error) throw error;
+  return data.user ? { id: data.user.id, email: data.user.email } : null;
+}
+
+export async function signOutFromCloud(): Promise<void> {
+  if (!supabase) return;
+  const { error } = await supabase.auth.signOut();
+  if (error) throw error;
+}
+
+export function onAuthStateChange(callback: (user: AuthUserSummary | null) => void) {
+  if (!supabase) return () => {};
+  const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+    const user = session?.user;
+    callback(user ? { id: user.id, email: user.email } : null);
+  });
+  return () => data.subscription.unsubscribe();
+}
 
 // ---------- Photo Cloud Public URL & Storage ----------
 export function getCloudPhotoUrl(id: string): string | null {
@@ -31,6 +73,8 @@ export function getCloudPhotoUrl(id: string): string | null {
 
 export async function uploadPhotoToCloud(id: string, blob: Blob): Promise<string | null> {
   if (!supabase) return null;
+  const user = await getAuthenticatedUser();
+  if (!user) return null;
   const filename = id.endsWith(".jpg") ? id : `${id}.jpg`;
 
   try {
@@ -56,6 +100,9 @@ export async function uploadPhotoToCloud(id: string, blob: Blob): Promise<string
 export async function saveMemoryToCloud(m: Memory, trips?: Trip[]) {
   if (!supabase) return;
   try {
+    const user = await getAuthenticatedUser();
+    if (!user) return;
+
     // 1. Upload local photo blobs to Supabase Storage if not already uploaded
     for (const pid of m.photos) {
       if (!pid.startsWith("sample:") && !pid.startsWith("http") && !pid.startsWith("data:")) {
@@ -69,7 +116,7 @@ export async function saveMemoryToCloud(m: Memory, trips?: Trip[]) {
     // 2. Upsert into trips table
     const row = {
       id: m.id,
-      owner_id: "default_owner",
+      owner_id: user.id,
       title: m.title,
       place_name: m.place || null,
       latitude: m.lat,
@@ -96,7 +143,7 @@ export async function saveMemoryToCloud(m: Memory, trips?: Trip[]) {
     if (trips) {
       try {
         await supabase.from("profiles").upsert({
-          id: "00000000-0000-0000-0000-000000000000",
+          id: user.id,
           display_name: "Wayfarer Explorer",
           settings: { tripGroups: trips, updatedAt: new Date().toISOString() },
           updated_at: new Date().toISOString(),
@@ -113,7 +160,13 @@ export async function saveMemoryToCloud(m: Memory, trips?: Trip[]) {
 export async function deleteMemoryFromCloud(id: string) {
   if (!supabase) return;
   try {
-    await supabase.from("trips").update({ deleted_at: new Date().toISOString() }).eq("id", id);
+    const user = await getAuthenticatedUser();
+    if (!user) return;
+    await supabase
+      .from("trips")
+      .update({ deleted_at: new Date().toISOString() })
+      .eq("id", id)
+      .eq("owner_id", user.id);
   } catch (err) {
     console.warn("Cloud delete notice:", err);
   }
@@ -122,6 +175,8 @@ export async function deleteMemoryFromCloud(id: string) {
 // ---------- Cloud Database Bulk Sync ----------
 export async function syncLocalMemoriesToCloud(memories: Memory[], trips: Trip[]) {
   if (!supabase) throw new Error("Supabase is not configured yet. Add your URL and Anon Key.");
+  const user = await getAuthenticatedUser();
+  if (!user) throw new Error("Please sign in as the journal owner to sync changes to the cloud.");
 
   // 1. Upload local photo blobs to Supabase Storage
   for (const m of memories) {
@@ -137,7 +192,7 @@ export async function syncLocalMemoriesToCloud(memories: Memory[], trips: Trip[]
   // 2. Upload memories to trips table
   const rows = memories.map((m) => ({
     id: m.id,
-    owner_id: "default_owner",
+    owner_id: user.id,
     title: m.title,
     place_name: m.place || null,
     latitude: m.lat,
@@ -163,7 +218,7 @@ export async function syncLocalMemoriesToCloud(memories: Memory[], trips: Trip[]
   // 3. Update profile settings with trip groups
   try {
     await supabase.from("profiles").upsert({
-      id: "00000000-0000-0000-0000-000000000000",
+      id: user.id,
       display_name: "Wayfarer Explorer",
       settings: { tripGroups: trips, syncedAt: new Date().toISOString() },
       updated_at: new Date().toISOString(),
@@ -213,14 +268,17 @@ export async function fetchMemoriesFromCloud(): Promise<{ memories: Memory[]; tr
       updatedAt: r.updated_at,
     }));
 
-    // Fetch profile for trip groupings
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("settings")
-      .eq("id", "00000000-0000-0000-0000-000000000000")
-      .maybeSingle();
-
-    const trips: Trip[] = profile?.settings?.tripGroups || [];
+    // Fetch profile for trip groupings only when authenticated as owner
+    const user = await getAuthenticatedUser();
+    let trips: Trip[] = [];
+    if (user) {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("settings")
+        .eq("id", user.id)
+        .maybeSingle();
+      trips = profile?.settings?.tripGroups || [];
+    }
 
     return { memories, trips };
   } catch (err) {

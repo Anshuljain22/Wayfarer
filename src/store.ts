@@ -4,7 +4,16 @@ import type { Memory, Trip } from "./types";
 import { SAMPLE_MEMORIES, SAMPLE_TRIPS } from "./sample";
 import { sortMemories } from "./derive";
 import { blobToDataUrl, clearPhotos, dataUrlToBlob, forgetPhoto, getPhoto, putPhoto } from "./photos";
-import { saveMemoryToCloud, deleteMemoryFromCloud, fetchMemoriesFromCloud, syncLocalMemoriesToCloud, isSupabaseConfigured } from "./lib/supabase";
+import {
+  saveMemoryToCloud,
+  deleteMemoryFromCloud,
+  fetchMemoriesFromCloud,
+  syncLocalMemoriesToCloud,
+  getAuthenticatedUser,
+  onAuthStateChange,
+  isSupabaseConfigured,
+  type AuthUserSummary,
+} from "./lib/supabase";
 
 export type TripChoice = { kind: "none" } | { kind: "existing"; id: string } | { kind: "new"; name: string };
 export interface Draft {
@@ -61,7 +70,7 @@ interface State {
   toast: ToastInfo | null;
   popover: "search" | "mode" | null;
   authModal: boolean;
-  user: any | null;
+  user: AuthUserSummary | null;
   expandedTripId: string | null;
 
   flyTo: (lat: number, lng: number, alt?: number, ms?: number) => void;
@@ -278,29 +287,34 @@ export const useStore = create<State>()(
         }
 
         try {
+          const authUser = await getAuthenticatedUser();
+          set({ user: authUser });
+
           const cloud = await fetchMemoriesFromCloud();
           const localMems = get().memories;
           const localTrips = get().trips;
 
           if (cloud && cloud.memories.length > 0) {
-            // Cloud has memories. Merge any local memories that might have been added on this device
-            const cloudIds = new Set(cloud.memories.map((m) => m.id));
-            const unsynced = localMems.filter((m) => !cloudIds.has(m.id));
+            if (authUser) {
+              // Authenticated owner: merge any unsynced local memories to cloud
+              const cloudIds = new Set(cloud.memories.map((m) => m.id));
+              const unsynced = localMems.filter((m) => !cloudIds.has(m.id));
 
-            if (unsynced.length > 0) {
-              // Upload missing local memories to cloud
-              for (const mem of unsynced) {
-                await saveMemoryToCloud(mem);
+              if (unsynced.length > 0) {
+                for (const mem of unsynced) {
+                  await saveMemoryToCloud(mem);
+                }
+                const merged = [...cloud.memories, ...unsynced];
+                set({ memories: merged, trips: cloud.trips.length > 0 ? cloud.trips : localTrips });
+              } else {
+                set({ memories: cloud.memories, trips: cloud.trips.length > 0 ? cloud.trips : localTrips });
               }
-              const merged = [...cloud.memories, ...unsynced];
-              set({ memories: merged, trips: cloud.trips.length > 0 ? cloud.trips : localTrips });
             } else {
-              // Device has all cloud memories (or is fresh laptop) -> hydrate from cloud!
-              set({ memories: cloud.memories, trips: cloud.trips });
+              // Public visitor: hydrate public showcase memories (read-only)
+              set({ memories: cloud.memories, trips: cloud.trips.length > 0 ? cloud.trips : localTrips });
             }
-          } else if (localMems.length > 0) {
-            // Cloud is currently empty, but this device (phone) has memories!
-            // Automatically push all local memories from this device to Supabase cloud!
+          } else if (authUser && localMems.length > 0) {
+            // Cloud is currently empty and owner is signed in -> push local memories to cloud
             await syncLocalMemoriesToCloud(localMems, localTrips);
           }
         } catch (err) {
@@ -402,7 +416,10 @@ export async function playYear() {
   if (token === playToken) useStore.setState({ playing: false, playIndex: -1 });
 }
 
-// Automatically trigger cloud hydration immediately upon module load
+// Automatically trigger cloud hydration and auth listener upon module load
 if (typeof window !== "undefined") {
+  onAuthStateChange((user) => {
+    useStore.setState({ user });
+  });
   useStore.getState().initCloudSync().catch(() => undefined);
 }
