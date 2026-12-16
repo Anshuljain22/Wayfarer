@@ -66,11 +66,11 @@ function stopGlobePointerPropagation(el: HTMLElement) {
 
 function buildPin(
   m: Memory,
-  opts: { active: boolean; dim: boolean; subLabel?: string; onClick: () => void; onOrb: (i: number) => void },
+  opts: { active: boolean; dim: boolean; subLabel?: string; alwaysShowLabel?: boolean; onClick: () => void; onOrb: (i: number) => void },
 ) {
   const t = TYPES[m.type];
   const root = document.createElement("div");
-  root.className = "pin-root";
+  root.className = "pin-root" + (opts.alwaysShowLabel ? " pin-root-show-label" : "");
   root.style.setProperty("--c", t.color);
 
   const isCore = !!m.isCore;
@@ -150,13 +150,14 @@ function buildPlaceClusterPin(
   group: PlaceGroup,
   opts: {
     dim: boolean;
+    alwaysShowLabel?: boolean;
     onExpand: () => void;
   },
 ) {
   const latest = group.visits[group.visits.length - 1];
   const t = TYPES[latest.type];
   const root = document.createElement("div");
-  root.className = "pin-root";
+  root.className = "pin-root" + (opts.alwaysShowLabel ? " pin-root-show-label" : "");
   root.style.setProperty("--c", t.color);
 
   const hasCore = group.visits.some((v) => v.isCore);
@@ -313,9 +314,14 @@ export default function GlobeView() {
             group.visits.every((v) => list.findIndex((x) => x.id === v.id) > s.cutoff!);
           return buildPlaceClusterPin(group, {
             dim: allFuture,
+            alwaysShowLabel: d.alwaysShowLabel,
             onExpand: () => {
-              s.setActivePlaceKey(group.key);
-              s.flyTo(group.lat, group.lng, 0.75, 1100);
+              if (s.activePlaceKey === group.key) {
+                s.setActivePlaceKey(null);
+              } else {
+                s.setActivePlaceKey(group.key);
+                s.flyTo(group.lat, group.lng, 0.32, 1100);
+              }
             },
           });
         }
@@ -326,6 +332,7 @@ export default function GlobeView() {
           active: hl === d.m.id,
           dim: s.cutoff !== null && idx > s.cutoff,
           subLabel: d.subLabel,
+          alwaysShowLabel: d.alwaysShowLabel,
           onClick: () => s.select(d.m.id),
           onOrb: (i) => useStore.setState({ lightbox: { photos: d.m.photos, index: i } }),
         });
@@ -471,9 +478,32 @@ export default function GlobeView() {
   useEffect(() => {
     const g = gRef.current;
     if (!g) return;
+    if (activePlaceKey) {
+      const placeGroups = groupMemoriesByPlace(memories);
+      const expanded = placeGroups.find((pg) => pg.key === activePlaceKey && pg.visitCount > 1);
+      if (expanded) {
+        const n = expanded.visits.length;
+        const radiusDeg = 1.05;
+        const linkArcs = expanded.visits.map((v, i) => {
+          const angle = n === 2 ? (i === 0 ? Math.PI : 0) : (2 * Math.PI * i) / n;
+          const offsetLat = expanded.lat + Math.sin(angle) * radiusDeg * 0.65;
+          const offsetLng = expanded.lng + Math.cos(angle) * radiusDeg;
+          return {
+            startLat: expanded.lat,
+            startLng: expanded.lng,
+            endLat: offsetLat,
+            endLng: offsetLng,
+            colors: ["#ffb25b", TYPES[v.type].color],
+            gap: 0,
+          };
+        });
+        g.arcsData(linkArcs);
+        return;
+      }
+    }
     const visible = new Set(sorted.filter((_, i) => cutoff === null || i <= cutoff).map((m) => m.id));
     g.arcsData(buildArcs(memories, trips, visible));
-  }, [memories, trips, sorted, cutoff]);
+  }, [memories, trips, sorted, cutoff, activePlaceKey]);
 
   // ---------- pins ----------
   useEffect(() => {
@@ -526,18 +556,27 @@ export default function GlobeView() {
       : undefined;
 
     if (expandedPlace) {
-      // Hide all other pins and fan out this place's visits around its coordinates
+      // Hide all other pins, keep one center place pin, and link its date-separated visits around it
       data.length = 0;
+      data.push({
+        kind: "place-cluster",
+        group: expandedPlace,
+        alwaysShowLabel: true,
+        lat: expandedPlace.lat,
+        lng: expandedPlace.lng,
+      });
+
       const n = expandedPlace.visits.length;
-      const radiusDeg = 0.28;
+      const radiusDeg = 1.05;
       expandedPlace.visits.forEach((v, i) => {
-        const angle = (2 * Math.PI * i) / n;
-        const offsetLat = n === 2 ? expandedPlace.lat + (i === 0 ? 0.14 : -0.14) : expandedPlace.lat + Math.sin(angle) * radiusDeg;
-        const offsetLng = n === 2 ? expandedPlace.lng + (i === 0 ? -0.24 : 0.24) : expandedPlace.lng + Math.cos(angle) * radiusDeg;
+        const angle = n === 2 ? (i === 0 ? Math.PI : 0) : (2 * Math.PI * i) / n;
+        const offsetLat = expandedPlace.lat + Math.sin(angle) * radiusDeg * 0.65;
+        const offsetLng = expandedPlace.lng + Math.cos(angle) * radiusDeg;
         data.push({
           kind: "memory",
           m: v,
           subLabel: formatDateRange(v.date, v.endDate, false),
+          alwaysShowLabel: true,
           lat: offsetLat,
           lng: offsetLng,
         });

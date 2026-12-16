@@ -356,6 +356,11 @@ button {
   }
 }
 
+.pin-root-show-label .pin-label {
+  opacity: 1 !important;
+  transform: translate(-50%, 0) !important;
+}
+
 /* ---------------- memory orbs ---------------- */
 .orbs {
   position: absolute;
